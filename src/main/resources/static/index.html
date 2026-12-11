@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Taller de Integración Continua — Mateo Cuascota</title>
+<style>
+  :root {
+    --bg: #f5f7fb; --surface: #ffffff; --text: #14213d; --muted: #4a5568;
+    --primary: #1d4ed8; --on-primary: #ffffff; --border: #d5dbe8;
+    --ok: #166534; --ok-bg: #dcfce7; --err: #991b1b; --err-bg: #fee2e2;
+    --focus: #b45309; --radius: 12px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0f172a; --surface: #1e293b; --text: #f1f5f9; --muted: #cbd5e1;
+      --primary: #60a5fa; --on-primary: #0b1220; --border: #3b4a63;
+      --ok: #bbf7d0; --ok-bg: #14532d; --err: #fecaca; --err-bg: #7f1d1d;
+      --focus: #fbbf24;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  main { max-width: 760px; margin: 0 auto; padding: 24px 16px 48px; }
+  h1 { font-size: clamp(1.4rem, 5vw, 2rem); line-height: 1.2; margin: 8px 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 24px; }
+  section {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 20px; margin-bottom: 20px;
+  }
+  h2 { font-size: 1.15rem; margin: 0 0 12px; }
+  label { display: block; font-weight: 600; margin-bottom: 6px; }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; }
+  input {
+    flex: 1 1 200px; min-height: 44px; padding: 8px 12px; font: inherit;
+    color: var(--text); background: var(--bg);
+    border: 1px solid var(--border); border-radius: 8px;
+  }
+  button {
+    min-height: 44px; padding: 8px 22px; font: inherit; font-weight: 600;
+    color: var(--on-primary); background: var(--primary);
+    border: 0; border-radius: 8px; cursor: pointer;
+  }
+  button:disabled { opacity: .65; cursor: progress; }
+  :focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+  #resultado {
+    margin-top: 14px; min-height: 1.5em; padding: 0; border-radius: 8px;
+  }
+  #resultado.ok, #resultado.error, #resultado.carga { padding: 10px 14px; }
+  #resultado.ok { background: var(--ok-bg); color: var(--ok); font-weight: 600; }
+  #resultado.error { background: var(--err-bg); color: var(--err); }
+  #resultado.carga { color: var(--muted); border: 1px dashed var(--border); }
+  ol.pipeline { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; counter-reset: paso; }
+  ol.pipeline li {
+    counter-increment: paso; position: relative; padding: 10px 14px 10px 52px;
+    border: 1px solid var(--border); border-radius: 10px; background: var(--bg);
+  }
+  ol.pipeline li::before {
+    content: counter(paso); position: absolute; left: 12px; top: 50%; transform: translateY(-50%);
+    width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center;
+    background: var(--primary); color: var(--on-primary); font-weight: 700; font-size: .9rem;
+  }
+  ol.pipeline li small { display: block; color: var(--muted); }
+  code { font-family: ui-monospace, Consolas, monospace; }
+  @media (min-width: 700px) {
+    ol.pipeline { grid-template-columns: repeat(5, 1fr); }
+    ol.pipeline li { padding: 48px 10px 12px; text-align: center; }
+    ol.pipeline li::before { left: 50%; top: 12px; transform: translateX(-50%); }
+    ol.pipeline li:not(:last-child)::after {
+      content: "→"; position: absolute; right: -14px; top: 50%; color: var(--muted); font-weight: 700;
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    button { transition: filter .15s; }
+    button:hover:not(:disabled) { filter: brightness(1.1); }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Taller de Integración Continua — Mateo Cuascota</h1>
+    <p class="sub">UDLA · ISWZ2202 · API Spring Boot con pipeline de CI en GitHub Actions</p>
+  </header>
+
+  <section aria-labelledby="t-saludo">
+    <h2 id="t-saludo">Probar la API de saludo</h2>
+    <form id="form" novalidate>
+      <label for="nombre">Nombre</label>
+      <div class="row">
+        <input id="nombre" name="nombre" type="text" autocomplete="given-name" placeholder="Ej.: Ana">
+        <button id="btn" type="submit">Saludar</button>
+      </div>
+    </form>
+    <div id="resultado" role="status" aria-live="polite"></div>
+  </section>
+
+  <section aria-labelledby="t-ci">
+    <h2 id="t-ci">Pipeline de CI</h2>
+    <ol class="pipeline">
+      <li>Push a main</li>
+      <li>Checkout</li>
+      <li>Java 17</li>
+      <li><code>mvn clean verify</code><small>unitarias + integración</small></li>
+      <li><code>docker build</code><small>myapp:latest</small></li>
+    </ol>
+  </section>
+</main>
+<script>
+  const form = document.getElementById('form');
+  const input = document.getElementById('nombre');
+  const btn = document.getElementById('btn');
+  const out = document.getElementById('resultado');
+
+  function mostrar(clase, texto) {
+    out.className = clase;
+    out.textContent = texto;
+  }
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    btn.disabled = true;
+    mostrar('carga', 'Cargando…');
+    try {
+      const url = '/api/saludo?nombre=' + encodeURIComponent(input.value.trim());
+      const r = await fetch(url);
+      if (!r.ok) throw new Error('El servidor respondió ' + r.status);
+      mostrar('ok', await r.text());
+    } catch (err) {
+      mostrar('error', 'No se pudo obtener el saludo: ' + err.message);
+    } finally {
+      btn.disabled = false;
+    }
+  });
+</script>
+</body>
+</html>
