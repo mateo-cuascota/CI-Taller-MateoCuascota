@@ -11,7 +11,7 @@ class SaludoServiceTest {
 
     @Test
     void saluda_con_el_nombre_recortado() {
-        assertEquals("Hola Ana", servicio.saludar("  Ana "));
+        assertEquals("Hola, Ana", servicio.saludar("  Ana "));
     }
 
     @Test
