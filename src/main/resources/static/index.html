@@ -4,227 +4,491 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<title>Taller de Integración Continua — Mateo Cuascota</title>
+<meta name="description" content="Proceso de Integración Continua en GitHub Actions: en cada push a main, build con Maven, pruebas unitarias y de integración e imagen Docker.">
+<link rel="icon" href="data:,">
+<title>Proceso de Integración Continua — Mateo Cuascota</title>
+<script>
+  /* Tema antes del primer pintado: elección guardada o preferencia del sistema */
+  (function () {
+    var t = null;
+    try { t = localStorage.getItem('ci-taller-tema'); } catch (e) {}
+    if (t !== 'light' && t !== 'dark') t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    document.documentElement.setAttribute('data-theme', t);
+  })();
+</script>
 <style>
+  /* Estilo: HUD futurista (sci-fi) con paneles de vidrio y acentos neón cian/verde sobre fondo oscuro profundo.
+     Variante clara tipo "laboratorio": blanco frío con acentos cian. Fuentes del sistema, sin recursos externos. */
   :root {
-    --bg: #f4f6fb; --surface: #ffffff; --surface2: #eef2fa; --text: #111c33; --muted: #44506a;
-    --primary: #1d4ed8; --on-primary: #ffffff; --border: #ced6e6;
-    --ok: #14532d; --ok-bg: #dcfce7; --err: #7f1d1d; --err-bg: #fee2e2;
-    --warn: #713f12; --warn-bg: #fef3c7; --info-bg: #dbeafe; --info: #1e3a8a;
-    --code-bg: #0f172a; --code-fg: #e2e8f0; --code-hl: #fde68a;
-    --focus: #b45309; --radius: 12px;
+    color-scheme: light;
+    --bg: #f3f7fb; --bg2: #e8eff7; --card: rgba(255,255,255,.84); --muted-bg: rgba(14,116,144,.07);
+    --fg: #0b1a2e; --fg2: #43546b; --border: rgba(14,116,144,.38); --border2: rgba(14,116,144,.2);
+    --edge: rgba(8,145,178,.5); --glow: rgba(8,145,178,.12);
+    --accent: #0e7490; --accent2: #15803d; --link: #0e7490; --link-h: #155e75;
+    --btn-bg: linear-gradient(135deg, #0e7490, #0f766e); --on-accent: #ffffff;
+    --ok: #14532d; --ok-bg: rgba(22,163,74,.12); --ok-b: #16a34a;
+    --err: #9f1239; --err-bg: rgba(225,29,72,.09); --err-b: #e11d48;
+    --warn: #78350f; --warn-bg: rgba(217,119,6,.12); --warn-b: #d97706;
+    --info: #075985; --info-bg: rgba(8,145,178,.09); --info-b: #0891b2;
+    --ring: #1d4ed8; --hdr: rgba(243,247,251,.9);
+    --code-bg: #0a1424; --code-fg: #e2e8f0; --code-border: #22344d; --code-h: #0f1c31;
+    --shadow: 0 1px 2px rgba(11,26,46,.06), 0 8px 28px rgba(8,145,178,.10);
+    --grid: rgba(14,116,144,.09); --star: transparent; --aura-a: rgba(8,145,178,.14); --aura-b: rgba(21,128,61,.09);
   }
-  @media (prefers-color-scheme: dark) {
-    :root {
-      --bg: #0b1220; --surface: #162033; --surface2: #1d2a42; --text: #f1f5f9; --muted: #c1cbdc;
-      --primary: #7db3ff; --on-primary: #0b1220; --border: #3b4a63;
-      --ok: #bbf7d0; --ok-bg: #14532d; --err: #fecaca; --err-bg: #7f1d1d;
-      --warn: #fde68a; --warn-bg: #5b3a05; --info-bg: #1e3a8a; --info: #dbeafe;
-      --code-bg: #060b16; --code-fg: #e2e8f0; --code-hl: #fde68a;
-      --focus: #fbbf24;
-    }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #050914; --bg2: #0a1226; --card: rgba(12,20,44,.68); --muted-bg: rgba(60,90,160,.18);
+    --fg: #e9f1ff; --fg2: #a8b8d8; --border: rgba(120,160,230,.34); --border2: rgba(120,160,230,.18);
+    --edge: rgba(34,211,238,.42); --glow: rgba(34,211,238,.10);
+    --accent: #22d3ee; --accent2: #4ade80; --link: #67e8f9; --link-h: #a5f3fc;
+    --btn-bg: linear-gradient(135deg, #22d3ee, #4ade80); --on-accent: #03121a;
+    --ok: #bbf7d0; --ok-bg: rgba(34,197,94,.14); --ok-b: #4ade80;
+    --err: #ffc7dc; --err-bg: rgba(255,61,127,.14); --err-b: #ff5c97;
+    --warn: #fde68a; --warn-bg: rgba(245,158,11,.13); --warn-b: #fbbf24;
+    --info: #bae6fd; --info-bg: rgba(34,211,238,.10); --info-b: #22d3ee;
+    --ring: #ffffff; --hdr: rgba(5,9,20,.82);
+    --code-bg: #030712; --code-border: #1f3050; --code-h: #0a1325;
+    --shadow: 0 1px 2px rgba(0,0,0,.5), 0 10px 34px rgba(0,0,0,.35);
+    --grid: rgba(103,232,249,.06); --star: rgba(255,255,255,.75); --aura-a: rgba(34,211,238,.14); --aura-b: rgba(255,61,127,.08);
   }
-  * { box-sizing: border-box; }
-  html { scroll-behavior: smooth; scroll-padding-top: 70px; }
-  body { margin: 0; background: var(--bg); color: var(--text);
-    font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-  a { color: var(--primary); }
-  main { max-width: 920px; margin: 0 auto; padding: 16px 16px 56px; }
-  .skip { position: absolute; left: -999px; top: 8px; background: var(--surface); padding: 8px 12px; border-radius: 8px; z-index: 20; }
-  .skip:focus { left: 8px; }
-  h1 { font-size: clamp(1.5rem, 5vw, 2.2rem); line-height: 1.2; margin: 8px 0 4px; }
-  h2 { font-size: 1.3rem; margin: 0 0 12px; line-height: 1.3; }
-  h3 { font-size: 1.05rem; margin: 18px 0 6px; }
+  :root { --mono: ui-monospace, "Cascadia Code", "JetBrains Mono", SFMono-Regular, Consolas, "Liberation Mono", monospace;
+    --head: "Segoe UI Variable Display", "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif; }
+  *, *::before, *::after { box-sizing: border-box; }
+  html { scroll-behavior: smooth; scroll-padding-top: 84px; -webkit-text-size-adjust: 100%; background: var(--bg); }
+  body { margin: 0; background: transparent; color: var(--fg); position: relative;
+    font: 17px/1.7 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; overflow-x: hidden; }
+  /* fondo: aura + cuadrícula + estrellas (solo CSS, estático) */
+  body::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+    background:
+      radial-gradient(1px 1px at 40px 60px, var(--star), transparent),
+      radial-gradient(1px 1px at 190px 140px, var(--star), transparent),
+      radial-gradient(1.5px 1.5px at 330px 40px, var(--star), transparent),
+      radial-gradient(1px 1px at 460px 220px, var(--star), transparent),
+      radial-gradient(1px 1px at 120px 330px, var(--star), transparent),
+      radial-gradient(1.5px 1.5px at 540px 360px, var(--star), transparent),
+      radial-gradient(1px 1px at 260px 270px, var(--star), transparent),
+      radial-gradient(900px 480px at 8% -8%, var(--aura-a), transparent 70%),
+      radial-gradient(800px 460px at 100% 4%, var(--aura-b), transparent 70%),
+      linear-gradient(var(--grid) 1px, transparent 1px),
+      linear-gradient(90deg, var(--grid) 1px, transparent 1px),
+      var(--bg);
+    background-size: 600px 400px, 600px 400px, 600px 400px, 600px 400px, 600px 400px, 600px 400px, 600px 400px, auto, auto, 56px 56px, 56px 56px, auto; }
+  a { color: var(--link); text-underline-offset: 3px; }
+  a:hover { color: var(--link-h); }
   p { margin: 0 0 12px; }
-  .sub { color: var(--muted); margin: 0 0 8px; }
-  nav.toc { position: sticky; top: 0; z-index: 10; background: var(--bg); border-bottom: 1px solid var(--border);
-    margin: 0 -16px 20px; padding: 8px 16px; }
-  nav.toc ul { list-style: none; margin: 0; padding: 0; display: flex; gap: 6px; overflow-x: auto; }
-  nav.toc a { display: inline-block; white-space: nowrap; padding: 8px 12px; min-height: 40px; border-radius: 999px;
-    border: 1px solid var(--border); background: var(--surface); text-decoration: none; color: var(--text); font-size: .9rem; }
-  nav.toc a:hover { border-color: var(--primary); }
-  section { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
-    padding: 20px; margin-bottom: 20px; }
-  section > h2 .n { display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 50%;
-    background: var(--primary); color: var(--on-primary); font-size: .9rem; margin-right: 8px; vertical-align: middle; }
-  label { display: block; font-weight: 600; margin-bottom: 6px; }
-  .row { display: flex; gap: 10px; flex-wrap: wrap; }
-  input[type=text] { flex: 1 1 200px; min-height: 44px; padding: 8px 12px; font: inherit; color: var(--text);
-    background: var(--bg); border: 1px solid var(--border); border-radius: 8px; }
-  button, .btn { min-height: 44px; padding: 8px 20px; font: inherit; font-weight: 600; color: var(--on-primary);
-    background: var(--primary); border: 0; border-radius: 8px; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; }
-  button:disabled { opacity: .65; cursor: progress; }
-  :focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
-  code, pre { font-family: ui-monospace, Consolas, "Courier New", monospace; font-size: .9rem; }
-  :not(pre) > code { background: var(--surface2); padding: 1px 6px; border-radius: 5px; overflow-wrap: anywhere; }
-  .box { border-radius: 10px; padding: 12px 14px; margin: 14px 0 0; border-left: 5px solid; }
-  .box.info { background: var(--info-bg); color: var(--info); border-color: var(--primary); }
-  .box.warn { background: var(--warn-bg); color: var(--warn); border-color: var(--focus); }
-  .box.ok { background: var(--ok-bg); color: var(--ok); border-color: var(--ok); }
+  h1, h2, h3 { font-family: var(--head); line-height: 1.2; letter-spacing: -.01em; margin: 0; }
+  h1 { font-size: clamp(2.05rem, 6.2vw, 3.6rem); font-weight: 800; letter-spacing: -.03em; }
+  h2 { font-size: clamp(1.45rem, 3.6vw, 1.95rem); font-weight: 750; margin-bottom: 14px; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+  h3 { font-size: 1.1rem; margin: 20px 0 8px; }
+  code, pre, kbd { font-family: var(--mono); font-size: .9rem; }
+  :not(pre) > code { background: var(--muted-bg); padding: 1px 6px; border-radius: 6px; overflow-wrap: anywhere; border: 1px solid var(--border2); }
+  :focus-visible { outline: 3px solid var(--ring); outline-offset: 2px; border-radius: 6px; }
+  .ic { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+  .skip { position: absolute; left: 12px; top: -80px; z-index: 100; background: var(--accent); color: var(--on-accent); padding: 12px 18px; border-radius: 8px; font-weight: 700; text-decoration: none; }
+  .skip:focus { top: 10px; color: var(--on-accent); }
+
+  /* botones */
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; min-width: 44px; padding: 8px 20px;
+    font: inherit; font-weight: 700; font-size: .95rem; border-radius: 10px; border: 1px solid transparent; cursor: pointer; text-decoration: none;
+    background: var(--btn-bg); color: var(--on-accent); box-shadow: 0 0 18px var(--glow); }
+  .btn:hover { filter: brightness(1.1); color: var(--on-accent); box-shadow: 0 0 22px var(--edge); }
+  .btn:active { transform: translateY(1px); }
+  .btn:disabled { opacity: .65; cursor: progress; filter: none; }
+  .btn.ghost { background: transparent; color: var(--fg); border-color: var(--border); box-shadow: none; }
+  .btn.ghost:hover { background: var(--muted-bg); color: var(--fg); border-color: var(--edge); filter: none; }
+  .btn.danger { background: var(--err-bg); color: var(--err); border-color: var(--err-b); box-shadow: none; }
+  .btn.danger:hover { color: var(--err); filter: brightness(1.15); }
+  .btn-row { display: flex; flex-wrap: wrap; gap: 10px; }
+  .spin { animation: spin 1s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* cabecera fija y navegación */
+  .top { position: sticky; top: 0; z-index: 50; background: var(--hdr); border-bottom: 1px solid var(--edge); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+  .bar { display: flex; align-items: center; gap: 8px; max-width: 1180px; margin: 0 auto; padding: 8px 16px; min-height: 64px; }
+  .brand { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; margin-right: auto; font-family: var(--head); font-weight: 800; color: var(--fg); text-decoration: none; letter-spacing: .02em; }
+  .brand:hover { color: var(--fg); }
+  .brand .logo { width: 34px; height: 34px; border-radius: 9px; display: grid; place-items: center; background: var(--btn-bg); color: var(--on-accent); box-shadow: 0 0 16px var(--edge); }
+  .icon-btn { display: inline-grid; place-items: center; width: 44px; height: 44px; border-radius: 10px; border: 1px solid var(--border); background: transparent; color: var(--fg); cursor: pointer; padding: 0; }
+  .icon-btn:hover { background: var(--muted-bg); border-color: var(--edge); }
+  .icon-btn:active { transform: translateY(1px); }
+  #menu { display: none; position: absolute; left: 0; right: 0; top: 100%; background: var(--bg2); border-bottom: 1px solid var(--edge); box-shadow: var(--shadow); max-height: calc(100vh - 70px); overflow-y: auto; }
+  #menu.open { display: block; }
+  #menu ul { list-style: none; margin: 0 auto; padding: 8px 16px 12px; max-width: 1180px; display: grid; grid-template-columns: 1fr; gap: 2px; }
+  #menu a { display: flex; align-items: center; min-height: 44px; padding: 0 12px; border-radius: 8px; color: var(--fg); text-decoration: none; font-weight: 550; font-size: .95rem; border-left: 3px solid transparent; }
+  #menu a:hover { background: var(--muted-bg); }
+  #menu a[aria-current="true"] { color: var(--link); border-left-color: var(--accent); background: var(--muted-bg); font-weight: 700; }
+  @media (min-width: 560px) and (max-width: 1179px) { #menu ul { grid-template-columns: 1fr 1fr; } }
+  @media (min-width: 1180px) {
+    #menu { display: block; position: static; background: none; border: 0; box-shadow: none; max-height: none; overflow: visible; }
+    #menu ul { display: flex; padding: 0; gap: 0; max-width: none; }
+    #menu a { padding: 0 9px; font-size: .86rem; border-left: 0; border-bottom: 3px solid transparent; border-radius: 6px 6px 0 0; }
+    #menu a[aria-current="true"] { background: transparent; border-bottom-color: var(--accent); }
+    #btn-menu { display: none; }
+    .brand { margin-right: 12px; }
+    .bar { gap: 6px; }
+    #menu { margin-right: auto; }
+  }
+
+  /* hero */
+  .hero { position: relative; border-bottom: 1px solid var(--border2); }
+  .hero-in { position: relative; max-width: 1180px; margin: 0 auto; padding: 44px 16px 44px; }
+  .eyebrow { display: flex; align-items: center; gap: 8px; font-family: var(--mono); font-size: .8rem; letter-spacing: .06em; text-transform: uppercase; color: var(--fg2); margin-bottom: 14px; }
+  .eyebrow .ic { color: var(--accent); }
+  .lead { font-size: clamp(1.1rem, 2.6vw, 1.3rem); color: var(--fg2); max-width: 60ch; margin: 16px 0 24px; line-height: 1.6; }
+  h1 .grad { color: var(--link); display: block; }
+  #hero-badge { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; padding: 6px 16px; border-radius: 999px; border: 1px solid var(--edge); background: var(--card);
+    color: var(--fg); text-decoration: none; font-size: .9rem; font-weight: 600; margin-bottom: 22px; box-shadow: 0 0 16px var(--glow); max-width: 100%; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+  #hero-badge:hover { border-color: var(--accent); color: var(--fg); }
+  #hero-badge .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--fg2); flex: none; }
+  #hero-badge[data-c="verde"] .dot { background: var(--ok-b); box-shadow: 0 0 10px var(--ok-b); }
+  #hero-badge[data-c="rojo"] .dot { background: var(--err-b); box-shadow: 0 0 10px var(--err-b); }
+  #hero-badge[data-c="amarillo"] .dot { background: var(--warn-b); box-shadow: 0 0 10px var(--warn-b); }
+  .by { margin: 22px 0 0; font-family: var(--mono); font-size: .8rem; letter-spacing: .04em; color: var(--fg2); }
+  @media (min-width: 900px) { .hero-in { padding: 72px 16px 64px; } }
+
+  /* layout principal */
+  main { max-width: 1180px; margin: 0 auto; padding: 32px 16px 24px; }
+  section { position: relative; background: var(--card); border: 1px solid var(--border2); border-radius: 16px; padding: 24px 18px; margin-bottom: 26px;
+    box-shadow: var(--shadow), inset 0 0 0 1px var(--glow); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+  /* esquinas HUD */
+  section::before, section::after { content: ""; position: absolute; width: 22px; height: 22px; pointer-events: none; border: 0 solid var(--accent); }
+  section::before { top: -1px; left: -1px; border-top-width: 2px; border-left-width: 2px; border-top-left-radius: 16px; }
+  section::after { bottom: -1px; right: -1px; border-bottom-width: 2px; border-right-width: 2px; border-bottom-right-radius: 16px; }
+  @media (min-width: 700px) { section { padding: 34px 34px; } }
+  .n { display: inline-block; font-family: var(--mono); font-size: .8rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--link); }
+  .grid3 { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; margin-top: 8px; }
+  @media (min-width: 800px) { .grid3 { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+  .mini { background: var(--muted-bg); border: 1px solid var(--border2); border-radius: 12px; padding: 16px; }
+  .mini h3 { margin: 12px 0 6px; font-size: 1.05rem; }
+  .mini p { margin: 0; color: var(--fg2); font-size: 1rem; }
+  .mini .chip { width: 46px; height: 46px; display: grid; place-items: center; border-radius: 12px; background: var(--card); color: var(--accent); border: 1px solid var(--edge); box-shadow: 0 0 14px var(--glow); font-family: var(--mono); font-weight: 800; font-size: 1.4rem; }
+  .mini.req { padding: 22px 20px; display: flex; flex-direction: column; }
+  .mini.req h3 { font-size: 1.2rem; }
+  .mini.req p { margin-bottom: 10px; }
+  .mini.req a { margin-top: auto; display: inline-flex; align-items: center; min-height: 44px; font-weight: 650; }
+  .grid2 { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; margin: 14px 0 6px; }
+  @media (min-width: 700px) { .grid2 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .grid2 .mini h3 { margin-top: 0; }
+
+  /* cajas */
+  .box { display: flex; gap: 12px; border-radius: 12px; padding: 14px 16px; margin: 16px 0 0; border: 1px solid; border-left-width: 5px; }
+  .box > .ic { margin-top: 4px; }
+  .box > div { min-width: 0; }
   .box p:last-child { margin: 0; }
-  #resultado { margin-top: 14px; min-height: 1.5em; border-radius: 8px; }
-  #resultado.ok, #resultado.error, #resultado.carga { padding: 10px 14px; }
-  #resultado.ok { background: var(--ok-bg); color: var(--ok); font-weight: 600; }
-  #resultado.error { background: var(--err-bg); color: var(--err); }
-  #resultado.carga { color: var(--muted); border: 1px dashed var(--border); }
-  /* pipeline */
-  .flow { list-style: none; margin: 0 0 14px; padding: 0; display: grid; gap: 22px; }
-  .flow li { position: relative; }
-  .flow li:not(:last-child)::after { content: "↓"; position: absolute; left: 50%; bottom: -22px; transform: translateX(-50%);
-    color: var(--muted); font-weight: 700; line-height: 22px; }
-  .flow button { width: 100%; flex-direction: column; align-items: center; text-align: center; gap: 2px;
-    color: var(--text); background: var(--surface2); border: 2px solid var(--border); padding: 10px 8px; }
-  .flow button small { font-weight: 400; color: var(--muted); }
-  .flow button .num { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%;
-    background: var(--primary); color: var(--on-primary); font-size: .85rem; }
-  .flow button[aria-pressed="true"] { border-color: var(--primary); background: var(--info-bg); color: var(--info); }
-  .flow button[aria-pressed="true"] small { color: inherit; }
-  @media (min-width: 760px) {
-    .flow { grid-template-columns: repeat(5, 1fr); gap: 22px; }
-    .flow li:not(:last-child)::after { content: "→"; left: auto; right: -19px; bottom: auto; top: 50%; transform: translateY(-50%); line-height: 1; width: 16px; text-align: center; }
+  .box.info { background: var(--info-bg); color: var(--info); border-color: var(--info-b); }
+  .box.warn { background: var(--warn-bg); color: var(--warn); border-color: var(--warn-b); }
+  .box.ok { background: var(--ok-bg); color: var(--ok); border-color: var(--ok-b); }
+  .box code { color: inherit; background: rgba(127,127,127,.18); border-color: transparent; }
+  .box a { color: inherit; font-weight: 650; }
+
+  /* bloques de código */
+  .code { margin: 8px 0 14px; border: 1px solid var(--code-border); border-radius: 12px; overflow: hidden; background: var(--code-bg); max-width: 100%; }
+  .code-h { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 2px 6px 2px 14px; background: var(--code-h); border-bottom: 1px solid var(--code-border); color: #9fb0cb; min-height: 48px; }
+  .code-h .lbl { font-family: var(--mono); font-size: .78rem; display: inline-flex; align-items: center; gap: 8px; min-width: 0; overflow-wrap: anywhere; }
+  .copy { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; min-width: 44px; padding: 0 12px; border-radius: 8px; border: 1px solid transparent; background: transparent; color: #cbd5e1; font: inherit; font-size: .85rem; font-weight: 600; cursor: pointer; justify-content: center; }
+  .copy:hover { background: #16243d; color: #fff; border-color: #2d4268; }
+  .copy:active { transform: translateY(1px); }
+  .copy.done { color: #4ade80; }
+  .code :focus-visible, .yaml :focus-visible, .term :focus-visible { outline-color: #7dd3fc; }
+  .code pre { margin: 0; padding: 14px 16px; overflow-x: auto; color: var(--code-fg); line-height: 1.7; tab-size: 2; }
+  .t-k { color: #7dd3fc; } .t-v { color: #86efac; } .t-c { color: #a3b1c6; font-style: italic; } .t-p { color: #9fb0cb; } .t-n { color: #fdba74; }
+
+  /* pipeline como circuito */
+  .sim-bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 14px 0 20px; }
+  #sim-estado { flex: 1 1 240px; min-height: 44px; display: flex; align-items: center; gap: 8px; font-weight: 600; color: var(--fg2); }
+  #sim-estado.ok { color: var(--ok); } #sim-estado.fail { color: var(--err); }
+  :root[data-theme="dark"] #sim-estado.ok { color: var(--ok-b); }
+  :root[data-theme="dark"] #sim-estado.fail { color: var(--err-b); }
+  .flow { list-style: none; margin: 0 0 18px; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 30px; }
+  .flow li { position: relative; display: flex; }
+  .flow button { width: 100%; display: grid; grid-template-columns: 48px minmax(0, 1fr); column-gap: 14px; row-gap: 2px; align-items: center; text-align: left; padding: 14px 14px 12px; min-height: 44px;
+    font: inherit; color: var(--fg); background: var(--muted-bg); border: 2px solid var(--border); border-radius: 14px; cursor: pointer; }
+  .flow button:hover { border-color: var(--edge); }
+  .flow button:active { transform: translateY(1px); }
+  .flow button[aria-pressed="true"] { border-color: var(--accent); background: var(--card); box-shadow: 0 0 0 3px var(--glow), 0 0 20px var(--glow); }
+  .flow .ico { grid-row: 1 / 5; width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; background: var(--bg2); border: 2px solid var(--border); color: var(--accent); position: relative; }
+  .flow .t { font-weight: 700; font-size: 1rem; line-height: 1.25; }
+  .flow .s { font-family: var(--mono); font-size: .78rem; color: var(--fg2); overflow-wrap: anywhere; }
+  .flow .rq { font-size: .72rem; font-weight: 700; letter-spacing: .02em; color: var(--link); border: 1px solid var(--border2); border-radius: 999px; padding: 1px 8px; justify-self: start; }
+  @media (min-width: 860px) { .flow .rq { justify-self: center; } }
+  .flow .est { font-size: .82rem; font-weight: 700; min-height: 1.3em; display: inline-flex; align-items: center; gap: 4px; }
+  .flow li[data-state="run"] .ico { border-color: var(--accent); color: var(--accent); animation: pulse 1.2s ease-in-out infinite; }
+  .flow li[data-state="run"] .est { color: var(--link); }
+  .flow li[data-state="ok"] .ico { background: var(--ok-b); border-color: var(--ok-b); color: #03170b; box-shadow: 0 0 16px var(--ok-b); }
+  :root[data-theme="light"] .flow li[data-state="ok"] .ico { color: #fff; box-shadow: 0 0 12px rgba(22,163,74,.4); }
+  .flow li[data-state="ok"] .est { color: var(--ok); }
+  .flow li[data-state="fail"] .ico { background: var(--err-b); border-color: var(--err-b); color: #2a0612; box-shadow: 0 0 16px var(--err-b); }
+  :root[data-theme="light"] .flow li[data-state="fail"] .ico { color: #fff; box-shadow: 0 0 12px rgba(225,29,72,.4); }
+  .flow li[data-state="fail"] button { border-color: var(--err-b); background: var(--err-bg); }
+  .flow li[data-state="fail"] .est { color: var(--err); }
+  .flow li[data-state="skip"] .ico { border-style: dashed; color: var(--fg2); }
+  .flow li[data-state="skip"] button { opacity: .85; border-style: dashed; }
+  .flow li[data-state="skip"] .est { color: var(--fg2); }
+  @keyframes pulse { 0%, 100% { box-shadow: 0 0 0 0 var(--edge); } 50% { box-shadow: 0 0 0 9px transparent; } }
+  /* línea de energía (vertical en móvil) */
+  .link { position: absolute; background: var(--border); border-radius: 2px; pointer-events: none; left: 40px; bottom: -30px; width: 3px; height: 30px; transform: translateX(-50%); overflow: hidden; }
+  .link::after { content: ""; position: absolute; inset: 0; background: linear-gradient(var(--accent), var(--accent2)); box-shadow: 0 0 10px var(--accent); transform: scaleY(0); transform-origin: top; transition: transform .4s ease; }
+  .flow li[data-link="on"] .link::after { transform: scaleY(1); }
+  @media (min-width: 860px) {
+    .flow { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 30px; }
+    .flow button { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 4px; padding: 14px 10px 12px; }
+    .flow .ico { grid-row: auto; }
+    .link { left: auto; bottom: auto; right: -30px; top: 50%; width: 30px; height: 3px; transform: translateY(-50%); }
+    .link::after { background: linear-gradient(90deg, var(--accent), var(--accent2)); transform: scaleX(0); transform-origin: left; }
+    .flow li[data-link="on"] .link::after { transform: scaleX(1); }
   }
-  #panel { background: var(--surface2); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; }
+  #panel { background: var(--muted-bg); border: 1px solid var(--border2); border-radius: 14px; padding: 18px 18px; }
   #panel h3 { margin-top: 0; }
-  pre { margin: 6px 0 12px; padding: 12px 14px; background: var(--code-bg); color: var(--code-fg); border-radius: 8px; overflow-x: auto; }
-  .fail { background: var(--err-bg); color: var(--err); border-radius: 8px; padding: 8px 12px; }
+  .consigna { margin: 0 0 12px; color: var(--link); font-weight: 650; }
+  .fail { display: flex; gap: 10px; background: var(--err-bg); color: var(--err); border: 1px solid var(--err-b); border-radius: 10px; padding: 10px 14px; margin: 0; }
+  .fail .ic { margin-top: 4px; }
+
   /* yaml anotado */
-  .yaml { border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
-  .yl { display: grid; grid-template-columns: 1fr; border-bottom: 1px solid var(--border); }
+  .yaml { border: 1px solid var(--code-border); border-radius: 12px; overflow: hidden; background: var(--code-bg); }
+  .yl { display: grid; grid-template-columns: minmax(0, 1fr); border-bottom: 1px solid var(--code-border); }
   .yl:last-child { border-bottom: 0; }
-  .yl pre { margin: 0; border-radius: 0; padding: 6px 12px; white-space: pre; }
-  .yl .note { padding: 6px 12px 8px; font-size: .92rem; background: var(--surface2); color: var(--text); }
+  .yl pre { margin: 0; padding: 7px 14px; white-space: pre; overflow-x: auto; color: var(--code-fg); }
+  .yl .note { padding: 2px 14px 10px; font-size: .95rem; color: #cbd5e1; }
   .yl .note:empty { display: none; }
-  @media (min-width: 760px) { .yl { grid-template-columns: minmax(280px, 1fr) 1fr; } .yl .note { background: transparent; padding: 6px 12px; border-left: 1px solid var(--border); } }
-  /* tablas */
-  .tw { overflow-x: auto; }
-  table { border-collapse: collapse; width: 100%; min-width: 560px; }
-  th, td { border: 1px solid var(--border); padding: 8px 10px; text-align: left; vertical-align: top; }
-  thead th { background: var(--surface2); }
-  tbody th { background: var(--surface2); font-weight: 600; width: 22%; }
-  /* timeline */
-  .tl { list-style: none; margin: 0; padding: 0 0 0 22px; border-left: 3px solid var(--border); }
-  .tl li { position: relative; margin-bottom: 16px; padding-left: 14px; }
-  .tl li::before { content: ""; position: absolute; left: -33px; top: 4px; width: 18px; height: 18px; border-radius: 50%;
-    border: 3px solid var(--surface); background: var(--ok); }
-  .tl li.rojo::before { background: #dc2626; }
-  .badge { display: inline-block; padding: 1px 10px; border-radius: 999px; font-size: .82rem; font-weight: 700; }
-  .badge.verde { background: var(--ok-bg); color: var(--ok); }
-  .badge.rojo { background: var(--err-bg); color: var(--err); }
-  .badge.amarillo { background: var(--warn-bg); color: var(--warn); }
-  /* runs */
-  #runs { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 8px; }
-  #runs li { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; background: var(--surface2); }
-  #runs .meta { color: var(--muted); font-size: .88rem; }
-  #runs-estado { margin-top: 10px; }
-  /* checklist */
-  .check { list-style: none; margin: 0; padding: 0; }
-  .check li { margin: 4px 0; }
-  .check label { display: flex; gap: 10px; align-items: flex-start; font-weight: 400; margin: 0; padding: 8px; min-height: 44px; border-radius: 8px; cursor: pointer; }
-  .check label:hover { background: var(--surface2); }
-  .check input { width: 22px; height: 22px; margin-top: 2px; flex: none; accent-color: var(--primary); }
-  footer { color: var(--muted); text-align: center; font-size: .9rem; }
-  @media (prefers-reduced-motion: no-preference) {
-    button, .btn { transition: filter .15s; }
-    button:hover:not(:disabled), .btn:hover { filter: brightness(1.1); }
-    .flow button { transition: background-color .2s, border-color .2s; }
+  @media (min-width: 860px) {
+    .yl { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); align-items: center; }
+    .yl .note { padding: 7px 14px; border-left: 1px solid var(--code-border); align-self: stretch; display: flex; align-items: center; }
+    .yl .note:empty { display: block; }
   }
-  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+
+  /* tablas */
+  .tw { overflow-x: auto; border: 1px solid var(--border2); border-radius: 12px; }
+  .tw:focus-visible { outline-offset: 0; }
+  table { border-collapse: collapse; width: 100%; min-width: 600px; }
+  th, td { border-bottom: 1px solid var(--border2); padding: 10px 14px; text-align: left; vertical-align: top; }
+  tbody tr:last-child > * { border-bottom: 0; }
+  thead th { background: var(--muted-bg); font-size: .9rem; }
+  tbody th { background: var(--muted-bg); font-weight: 650; width: 24%; }
+  tbody tr:hover td { background: var(--muted-bg); }
+
+  /* línea de tiempo */
+  .tl { list-style: none; margin: 0 0 12px; padding: 0 0 0 20px; border-left: 3px solid var(--border); margin-left: 14px; }
+  .tl li { position: relative; margin-bottom: 22px; padding-left: 26px; }
+  .tl li .pt { position: absolute; left: -45px; top: 0; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: var(--ok-b); color: #03170b; border: 4px solid var(--bg2); box-shadow: 0 0 12px var(--ok-b); }
+  :root[data-theme="light"] .tl li .pt { color: #fff; box-shadow: none; }
+  .tl li.rojo .pt { background: var(--err-b); color: #2a0612; box-shadow: 0 0 12px var(--err-b); }
+  :root[data-theme="light"] .tl li.rojo .pt { color: #fff; box-shadow: none; }
+  .tl .tt { font-weight: 700; }
+  .badge { display: inline-flex; align-items: center; gap: 5px; padding: 2px 10px; border-radius: 999px; font-size: .8rem; font-weight: 700; border: 1px solid; vertical-align: middle; }
+  .badge .ic { width: 14px; height: 14px; stroke-width: 3; }
+  .badge.verde { background: var(--ok-bg); color: var(--ok); border-color: var(--ok-b); }
+  .badge.rojo { background: var(--err-bg); color: var(--err); border-color: var(--err-b); }
+  .badge.amarillo { background: var(--warn-bg); color: var(--warn); border-color: var(--warn-b); }
+  .tl .lk { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; font-weight: 600; }
+
+  /* ejecuciones en vivo */
+  .live-bar { display: flex; flex-wrap: wrap; gap: 12px 16px; align-items: center; margin: 14px 0 6px; }
+  .switch { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; margin: 0; font-weight: 500; cursor: pointer; font-size: .95rem; }
+  .switch input { appearance: none; -webkit-appearance: none; width: 46px; height: 26px; border-radius: 999px; background: var(--border2); position: relative; cursor: pointer; margin: 0; flex: none; border: 1px solid var(--fg2); }
+  .switch input::after { content: ""; position: absolute; top: 2px; left: 2px; width: 20px; height: 20px; border-radius: 50%; background: var(--fg); transition: transform .2s; }
+  .switch input:checked { background: var(--accent); border-color: var(--accent); }
+  .switch input:checked::after { transform: translateX(20px); background: var(--on-accent); }
+  .switch:hover input { border-color: var(--fg); }
+  #runs-estado { min-height: 1.6em; color: var(--fg2); font-size: .95rem; }
+  #runs { list-style: none; margin: 12px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr)); gap: 14px; }
+  #runs.loading { opacity: .55; }
+  .run { background: var(--muted-bg); border: 1px solid var(--border2); border-top: 4px solid var(--border); border-radius: 14px; padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+  .run[data-c="verde"] { border-top-color: var(--ok-b); } .run[data-c="rojo"] { border-top-color: var(--err-b); } .run[data-c="amarillo"] { border-top-color: var(--warn-b); }
+  .run .hd { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .run .num { font-family: var(--mono); color: var(--fg2); font-size: .85rem; }
+  .run .ttl { font-weight: 700; overflow-wrap: anywhere; line-height: 1.35; }
+  .run .meta { display: flex; flex-wrap: wrap; gap: 6px 14px; color: var(--fg2); font-size: .88rem; }
+  .run .meta span { display: inline-flex; align-items: center; gap: 5px; }
+  .run .meta .ic { width: 15px; height: 15px; }
+  .run a.go { margin-top: auto; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; font-weight: 650; }
+  .sk { height: 150px; border-radius: 14px; background: linear-gradient(90deg, var(--muted-bg), var(--border2), var(--muted-bg)); background-size: 200% 100%; animation: sk 1.4s linear infinite; }
+  @keyframes sk { to { background-position: -200% 0; } }
+
+  #to-top { position: fixed; right: 16px; bottom: 16px; z-index: 40; background: var(--bg2); box-shadow: var(--shadow); opacity: 0; pointer-events: none; }
+  #to-top.show { opacity: 1; pointer-events: auto; }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .btn, .icon-btn, .copy, .flow button, #menu a, #to-top { transition: background-color .2s, border-color .2s, color .2s, box-shadow .2s, filter .2s, transform .15s, opacity .25s; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    *, *::before, *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; }
+    .spin { animation: none; }
+  }
 </style>
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <defs>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+    <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M6 3l14 9-14 9V3z"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></symbol>
+    <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
+    <symbol id="i-github" viewBox="0 0 24 24"><path d="M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.403 5.403 0 0 0 4 9c0 3.5 3 5.5 6 5.5-.39.49-.68 1.05-.85 1.65-.17.6-.22 1.23-.15 1.85v4"/><path d="M9 18c-4.51 2-5-2-7-2"/></symbol>
+    <symbol id="i-ext" viewBox="0 0 24 24"><path d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8M21 3v5h-5M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16M8 16H3v5"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></symbol>
+    <symbol id="i-commit" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M3 12h6M15 12h6"/></symbol>
+    <symbol id="i-branch" viewBox="0 0 24 24"><path d="M6 3v12"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3M12 9v4M12 17h.01"/></symbol>
+    <symbol id="i-zap" viewBox="0 0 24 24"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></symbol>
+    <symbol id="i-cpu" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M15 2v2M15 20v2M2 15h2M2 9h2M20 15h2M20 9h2M9 2v2M9 20v2"/></symbol>
+    <symbol id="i-flask" viewBox="0 0 24 24"><path d="M10 2v7.527a2 2 0 0 1-.211.896L4.72 20.55a1 1 0 0 0 .9 1.45h12.76a1 1 0 0 0 .9-1.45l-5.069-10.127A2 2 0 0 1 14 9.527V2M8.5 2h7M7 16h10"/></symbol>
+    <symbol id="i-box" viewBox="0 0 24 24"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="M3.3 7 12 12l8.7-5M12 22V12"/></symbol>
+    <symbol id="i-loader" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></symbol>
+    <symbol id="i-term" viewBox="0 0 24 24"><path d="m4 17 6-6-6-6M12 19h8"/></symbol>
+    <symbol id="i-arrow-up" viewBox="0 0 24 24"><path d="m5 12 7-7 7 7M12 19V5"/></symbol>
+    <symbol id="i-rotate" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8M3 3v5h5"/></symbol>
+  </defs>
+</svg>
+
 <a class="skip" href="#contenido">Saltar al contenido</a>
-<main id="contenido">
-  <header>
-    <h1>Taller de Integración Continua — Mateo Cuascota</h1>
-    <p class="sub">UDLA · ISWZ2202 · API Spring Boot con un pipeline de CI en GitHub Actions</p>
-    <p><a href="https://github.com/mateo-cuascota/CI-Taller-MateoCuascota" target="_blank" rel="noopener">Ver el repositorio en GitHub (se abre en otra pestaña)</a></p>
-  </header>
+<div id="anuncio" class="sr" role="status" aria-live="polite"></div>
 
-  <nav class="toc" aria-label="Índice de secciones">
-    <ul>
-      <li><a href="#s-ci">1. Qué es la CI</a></li>
-      <li><a href="#s-api">2. Probar la API</a></li>
-      <li><a href="#s-pipeline">3. Pipeline</a></li>
-      <li><a href="#s-yaml">4. ci.yml</a></li>
-      <li><a href="#s-tests">5. Pruebas</a></li>
-      <li><a href="#s-docker">6. Docker</a></li>
-      <li><a href="#s-rojo">7. Rojo y verde</a></li>
-      <li><a href="#s-vivo">8. En vivo</a></li>
-      <li><a href="#s-rubrica">9. Rúbrica</a></li>
-      <li><a href="#s-fallos">10. Si algo falla</a></li>
-    </ul>
-  </nav>
+<header class="top">
+  <div class="bar">
+    <a class="brand" href="#inicio" aria-label="Taller de CI, inicio">
+      <span class="logo" aria-hidden="true"><svg class="ic"><use href="#i-term"/></svg></span>
+      <span>CI Taller</span>
+    </a>
+    <nav id="menu" aria-label="Secciones de la página">
+      <ul>
+        <li><a href="#s-consigna">Consigna</a></li>
+        <li><a href="#s-flujo">Flujo</a></li>
+        <li><a href="#s-yaml">ci.yml</a></li>
+        <li><a href="#s-tests">Build y pruebas</a></li>
+        <li><a href="#s-docker">Docker</a></li>
+        <li><a href="#s-evidencia">Evidencia</a></li>
+        <li><a href="#s-fallos">Si algo falla</a></li>
+      </ul>
+    </nav>
+    <button id="btn-tema" class="icon-btn" type="button" aria-label="Cambiar a tema oscuro" title="Cambiar tema"><svg class="ic" aria-hidden="true"><use id="tema-ic" href="#i-moon"/></svg></button>
+    <button id="btn-menu" class="icon-btn" type="button" aria-expanded="false" aria-controls="menu" aria-label="Abrir menú de secciones"><svg class="ic" aria-hidden="true"><use id="menu-ic" href="#i-menu"/></svg></button>
+  </div>
+</header>
 
-  <section id="s-ci" aria-labelledby="t-ci">
-    <h2 id="t-ci"><span class="n" aria-hidden="true">1</span>¿Qué es la integración continua?</h2>
-    <p>La integración continua (CI) es la práctica de unir el trabajo al repositorio con frecuencia y dejar que un servidor
-      compruebe, de forma automática, que todo sigue funcionando.</p>
-    <p><strong>Qué problema resuelve:</strong> sin CI, un cambio que rompe el proyecto puede pasar días sin que nadie lo note,
-      o fallar solo en otro computador («en mi máquina sí funcionaba»). Con CI, el error se descubre minutos después de subirlo.</p>
-    <p><strong>Qué pasa en cada <code>push</code> a <code>main</code>:</strong> GitHub arranca una máquina limpia, descarga tu código,
-      instala Java 17, compila, ejecuta todas las pruebas y construye la imagen Docker. Si todo sale bien ves una marca verde; si algo falla, una cruz roja y el registro del error.</p>
-  </section>
+<div class="hero" id="inicio">
+  <div class="hero-in">
+    <p class="eyebrow"><svg class="ic" aria-hidden="true"><use href="#i-branch"/></svg>// Taller · Semana 12 · CI/CD</p>
+    <a id="hero-badge" href="https://github.com/mateo-cuascota/CI-Taller-MateoCuascota/actions" target="_blank" rel="noopener" data-c="">
+      <span class="dot" aria-hidden="true"></span><span id="hero-badge-t">Consultando el último run…</span>
+      <span class="sr">(se abre en otra pestaña)</span>
+    </a>
+    <h1>Proceso de <span class="grad">Integración Continua</span></h1>
+    <p class="lead">En cada push a <code>main</code>: build con Maven → pruebas unitarias e integración → imagen Docker</p>
+    <div class="btn-row">
+      <a class="btn" href="https://github.com/mateo-cuascota/CI-Taller-MateoCuascota" target="_blank" rel="noopener"><svg class="ic" aria-hidden="true"><use href="#i-github"/></svg>Ver repositorio<span class="sr"> (se abre en otra pestaña)</span></a>
+      <a class="btn ghost" href="https://github.com/mateo-cuascota/CI-Taller-MateoCuascota/actions" target="_blank" rel="noopener"><svg class="ic" aria-hidden="true"><use href="#i-zap"/></svg>Ver Actions<span class="sr"> (se abre en otra pestaña)</span></a>
+    </div>
+    <p class="by">Mateo Cuascota · UDLA · ISWZ2202</p>
+  </div>
+</div>
 
-  <section id="s-api" aria-labelledby="t-api">
-    <h2 id="t-api"><span class="n" aria-hidden="true">2</span>Probar la API</h2>
-    <form id="form" novalidate>
-      <label for="nombre">Nombre</label>
-      <div class="row">
-        <input id="nombre" name="nombre" type="text" autocomplete="given-name" placeholder="Ej.: Ana">
-        <button id="btn" type="submit">Saludar</button>
+<main id="contenido" tabindex="-1">
+
+  <section id="s-consigna" aria-labelledby="t-consigna">
+    <h2 id="t-consigna"><span class="n" aria-hidden="true">// 01 · CONSIGNA</span>¿Qué pide el taller?</h2>
+    <p>La integración continua (CI) hace que un servidor compruebe solo, en cada cambio que subes, que el proyecto compila y que sus pruebas pasan.
+      El taller pide armarla en GitHub Actions con tres requisitos:</p>
+    <div class="grid3">
+      <div class="mini req">
+        <span class="chip" aria-hidden="true">1</span>
+        <h3>Build con Maven</h3>
+        <p>Se cumple con el paso <code>mvn clean verify</code>, que compila el proyecto.</p>
+        <a href="#s-tests">Ver build y pruebas</a>
       </div>
-    </form>
-    <div id="resultado" role="status" aria-live="polite"></div>
+      <div class="mini req">
+        <span class="chip" aria-hidden="true">2</span>
+        <h3>Pruebas unitarias e integración</h3>
+        <p>El mismo <code>mvn clean verify</code> corre 2 pruebas unitarias y 1 de integración.</p>
+        <a href="#s-tests">Ver las pruebas</a>
+      </div>
+      <div class="mini req">
+        <span class="chip" aria-hidden="true">3</span>
+        <h3>Imagen Docker</h3>
+        <p>El paso <code>docker build -t myapp:latest .</code> deja la imagen lista para deploy.</p>
+        <a href="#s-docker">Ver la imagen Docker</a>
+      </div>
+    </div>
     <div class="box info">
-      <p>Este es justo el comportamiento que verifican las pruebas automáticas: con el nombre «Ana» la API responde
-        <code>Hola, Ana</code>, y sin nombre responde <code>Hola, estudiante</code>. La prueba unitaria revisa la lógica del servicio;
-        la de integración llama al endpoint <code>/api/saludo</code> con la aplicación levantada.</p>
+      <svg class="ic" aria-hidden="true"><use href="#i-zap"/></svg>
+      <div>
+        <p><strong>Se ejecuta en cada push a main</strong></p>
+        <p>Cuando subes un commit a la rama <code>main</code>, GitHub arranca el workflow solo, sin que nadie lo lance a mano. Lo define el bloque <code>on: push: branches: [ main ]</code> del <a href="#s-yaml">ci.yml</a>.</p>
+      </div>
     </div>
   </section>
 
-  <section id="s-pipeline" aria-labelledby="t-pipe">
-    <h2 id="t-pipe"><span class="n" aria-hidden="true">3</span>El pipeline paso a paso</h2>
-    <p>Son cinco eslabones en cadena. Pulsa (o enfoca con el teclado) cada uno para ver qué hace y qué pasa si falla.</p>
-    <ol class="flow" id="flow"></ol>
+  <section id="s-flujo" aria-labelledby="t-flujo">
+    <h2 id="t-flujo"><span class="n" aria-hidden="true">// 02 · FLUJO</span>Cómo se cumple, paso a paso</h2>
+    <p>Son cinco pasos en cadena. Pulsa uno para ver qué hace y qué requisito cubre, o lanza una simulación.</p>
+    <div class="sim-bar">
+      <button id="sim-ok" class="btn" type="button"><svg class="ic" aria-hidden="true"><use href="#i-play"/></svg>Simular ejecución</button>
+      <button id="sim-fail" class="btn danger" type="button"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg>Simular fallo en pruebas</button>
+      <button id="sim-reset" class="btn ghost" type="button"><svg class="ic" aria-hidden="true"><use href="#i-rotate"/></svg>Reiniciar</button>
+      <div id="sim-estado" role="status" aria-live="polite"></div>
+    </div>
+    <ol class="flow" id="flow" aria-label="Pasos del pipeline"></ol>
     <div id="panel" aria-live="polite"></div>
     <div class="box warn">
-      <p><strong>Regla de oro:</strong> si un paso falla, los siguientes no se ejecutan. Por eso <code>docker build</code> solo corre
-        cuando las pruebas pasaron: nunca se empaqueta código roto.</p>
+      <svg class="ic" aria-hidden="true"><use href="#i-alert"/></svg>
+      <div><p><strong>Regla de oro:</strong> si un paso falla, los siguientes no se ejecutan. Por eso <code>docker build</code> solo corre
+        cuando las pruebas pasaron: nunca se empaqueta código roto.</p></div>
     </div>
   </section>
 
   <section id="s-yaml" aria-labelledby="t-yaml">
-    <h2 id="t-yaml"><span class="n" aria-hidden="true">4</span>El archivo ci.yml anotado</h2>
-    <p>Vive en <code>.github/workflows/ci.yml</code>. A la izquierda, el archivo; a la derecha (o debajo en móvil), qué significa cada línea.
-      La sangría usa espacios, nunca tabuladores.</p>
+    <h2 id="t-yaml"><span class="n" aria-hidden="true">// 03 · WORKFLOW</span>El archivo ci.yml</h2>
+    <p>Vive en <code>.github/workflows/ci.yml</code>. A la izquierda está el archivo; a la derecha (o debajo en móvil), qué significa cada línea. La sangría usa espacios, nunca tabuladores.</p>
+    <div id="yaml-copy"></div>
     <div class="yaml" id="yaml" role="group" aria-label="Archivo ci.yml con anotaciones por línea"></div>
+    <div class="box warn" role="note">
+      <svg class="ic" aria-hidden="true"><use href="#i-alert"/></svg>
+      <div><p><strong>Nota de mantenimiento:</strong> en los registros de GitHub puede aparecer una advertencia: <code>actions/checkout@v3</code> corre sobre Node.js 20, que ya es obsoleto, y <code>actions/setup-java@v3</code> es una versión antigua. No es un error y el pipeline sigue pasando, pero conviene actualizar: cambia <code>setup-java@v3</code> por <code>@v5</code> y usa una versión más reciente de <code>checkout</code>.</p></div>
+    </div>
   </section>
 
   <section id="s-tests" aria-labelledby="t-tests">
-    <h2 id="t-tests"><span class="n" aria-hidden="true">5</span>Pruebas unitarias vs. de integración</h2>
-    <div class="tw">
+    <h2 id="t-tests"><span class="n" aria-hidden="true">// 04 · BUILD Y PRUEBAS</span>mvn clean verify</h2>
+    <p>Un solo comando cubre los requisitos 1 y 2.</p>
+    <div id="cmd-mvn"></div>
+    <div class="grid2">
+      <div class="mini">
+        <h3><code>clean</code></h3>
+        <p>Borra la carpeta <code>target/</code> para compilar desde cero, como hace el servidor de CI.</p>
+      </div>
+      <div class="mini">
+        <h3><code>verify</code></h3>
+        <p>Recorre el ciclo completo: compila, corre <code>test</code> (surefire), luego <code>integration-test</code> (failsafe) y verifica los resultados. Si algo falla, termina en error.</p>
+      </div>
+    </div>
+    <h3>Prueba unitaria vs. de integración</h3>
+    <div class="tw" tabindex="0" role="region" aria-label="Tabla comparativa de pruebas (se desplaza horizontalmente)">
     <table>
-      <caption class="sr" style="position:absolute;left:-999px">Comparación entre SaludoServiceTest y SaludoControllerIT</caption>
+      <caption class="sr">Comparación entre SaludoServiceTest y SaludoControllerIT</caption>
       <thead><tr><th scope="col">Aspecto</th><th scope="col">Unitaria: <code>SaludoServiceTest</code></th><th scope="col">Integración: <code>SaludoControllerIT</code></th></tr></thead>
       <tbody>
         <tr><th scope="row">Plugin de Maven</th><td>surefire</td><td>failsafe</td></tr>
-        <tr><th scope="row">Fase</th><td><code>test</code></td><td><code>integration-test</code> (se comprueba en <code>verify</code>)</td></tr>
-        <tr><th scope="row">Qué prueba</th><td>La lógica del servicio, aislada: sin Spring ni red.</td><td>La app levantada: llama al endpoint <code>/api/saludo</code> y revisa la respuesta HTTP.</td></tr>
+        <tr><th scope="row">Qué prueba</th><td>La lógica del servicio, aislada: sin Spring ni red.</td><td>La app levantada: llama al endpoint de saludo y revisa la respuesta HTTP.</td></tr>
         <tr><th scope="row">Cuántos tests</th><td>2</td><td>1</td></tr>
-        <tr><th scope="row">Velocidad</th><td>Milisegundos</td><td>Más lenta (arranca el contexto de Spring)</td></tr>
       </tbody>
     </table>
     </div>
-    <p style="margin-top:12px">¿Por qué <code>mvn clean verify</code> corre ambas? Porque <code>verify</code> recorre el ciclo de vida completo:
-      compila, ejecuta <code>test</code> (surefire), luego <code>integration-test</code> (failsafe) y al final verifica sus resultados.
-      El prefijo <code>clean</code> borra <code>target/</code> para empezar desde cero, como hace el servidor de CI.</p>
   </section>
 
   <section id="s-docker" aria-labelledby="t-docker">
-    <h2 id="t-docker"><span class="n" aria-hidden="true">6</span>Docker</h2>
-    <p>El <code>Dockerfile</code> empaqueta el JAR que ya generó Maven. Línea a línea:</p>
-    <div class="tw">
+    <h2 id="t-docker"><span class="n" aria-hidden="true">// 05 · DOCKER</span>Imagen lista para deploy</h2>
+    <p>El requisito 3: el <code>Dockerfile</code> empaqueta el JAR que ya generó Maven. Línea a línea:</p>
+    <div class="tw" tabindex="0" role="region" aria-label="Tabla del Dockerfile (se desplaza horizontalmente)">
     <table>
+      <caption class="sr">Explicación del Dockerfile línea por línea</caption>
       <thead><tr><th scope="col">Línea</th><th scope="col">Qué hace</th></tr></thead>
       <tbody>
         <tr><td><code>FROM eclipse-temurin:17-jre</code></td><td>Imagen base con Java 17 (solo para ejecutar, sin compilador).</td></tr>
@@ -235,142 +499,328 @@
       </tbody>
     </table>
     </div>
-    <div class="box info"><p><strong>¿Por qué va al final?</strong> El Dockerfile necesita el JAR de <code>target/</code>, que solo existe después de compilar.
-      Además, así no se construye una imagen de código que no pasó las pruebas.</p></div>
-  </section>
-
-  <section id="s-rojo" aria-labelledby="t-rojo">
-    <h2 id="t-rojo"><span class="n" aria-hidden="true">7</span>Ciclo rojo y verde</h2>
-    <p>La CI se entiende mejor viéndola fallar. En este repo se rompió una prueba a propósito para observar el ciclo: verde → rojo → verde.</p>
-    <ol class="tl">
-      <li><strong>Agrega plantilla Spring Boot y workflow de CI</strong> <span class="badge verde">verde</span><br>Primer push: el pipeline completo pasa.</li>
-      <li class="rojo"><strong>Rompe prueba a propósito (ciclo rojo)</strong> <span class="badge rojo">rojo</span><br>La prueba esperaba «Hola Ana» (sin coma) y el código devuelve «Hola, Ana». Falla <code>mvn clean verify</code> y <code>docker build</code> ni se ejecuta.</li>
-      <li><strong>Corrige la prueba (ciclo verde)</strong> <span class="badge verde">verde</span><br>Se arregla la expectativa a «Hola, Ana» y el pipeline vuelve a pasar.</li>
-      <li><strong>Nombra los pasos del workflow y amplía la página explicativa</strong> <span class="badge verde">verde</span><br>Cada paso del <code>ci.yml</code> recibe un <code>name</code>, y el log queda legible.</li>
-    </ol>
-    <p>Lección: un rojo no es un fracaso, es la CI haciendo su trabajo: avisa pronto, con el log exacto de lo que falló.</p>
-  </section>
-
-  <section id="s-vivo" aria-labelledby="t-vivo">
-    <h2 id="t-vivo"><span class="n" aria-hidden="true">8</span>Ejecuciones en vivo</h2>
-    <p>Últimas ejecuciones del workflow, leídas desde la API pública de GitHub.</p>
-    <button id="btn-runs" type="button">Actualizar</button>
-    <div id="runs-estado" role="status" aria-live="polite"></div>
-    <ul id="runs"></ul>
-  </section>
-
-  <section id="s-rubrica" aria-labelledby="t-rub">
-    <h2 id="t-rub"><span class="n" aria-hidden="true">9</span>Rúbrica y checklist de entrega</h2>
-    <div class="tw">
-    <table>
-      <thead><tr><th scope="col">Criterio (2,5 pts c/u)</th><th scope="col">Qué cubre este repositorio</th></tr></thead>
-      <tbody>
-        <tr><th scope="row">Disparador y estructura</th><td><code>on.push.branches: [ main ]</code> en <code>.github/workflows/ci.yml</code>, un job <code>build</code> con pasos nombrados.</td></tr>
-        <tr><th scope="row">Compilación y pruebas con Maven</th><td><code>mvn clean verify</code> con 2 pruebas unitarias (surefire) y 1 de integración (failsafe).</td></tr>
-        <tr><th scope="row">Imagen Docker</th><td><code>Dockerfile</code> en la raíz y paso <code>docker build -t myapp:latest .</code> tras las pruebas.</td></tr>
-        <tr><th scope="row">Evidencia y explicación</th><td>Ejecución verde, ejecución roja y su corrección, capturas, y tu explicación escrita.</td></tr>
-      </tbody>
-    </table>
+    <div id="cmd-docker"></div>
+    <div class="grid2">
+      <div class="mini">
+        <h3><code>-t myapp:latest</code></h3>
+        <p><code>-t</code> le pone nombre (tag) a la imagen: <code>myapp</code> es el nombre y <code>latest</code> la versión.</p>
+      </div>
+      <div class="mini">
+        <h3>El punto final <code>.</code></h3>
+        <p>Indica «este directorio» como contexto: ahí Docker busca el <code>Dockerfile</code> y la carpeta <code>target/</code>. Sin el punto, el comando falla.</p>
+      </div>
     </div>
-    <div class="box warn" role="note"><p><strong>Importante:</strong> La explicación de los pasos debe escribirla el estudiante con sus palabras (la guía prohíbe IA para ese texto).</p></div>
-    <div class="box info" role="note"><p>La advertencia de versión antigua de <code>actions/checkout@v3</code> y <code>actions/setup-java@v3</code> es esperada. Anótala en tu entrega como observación; no es un error.</p></div>
-    <h3 id="t-check">Qué hay que subir</h3>
-    <ul class="check" id="check" aria-labelledby="t-check"></ul>
-    <p id="check-estado" role="status" aria-live="polite" style="color:var(--muted)"></p>
+    <div class="box info"><svg class="ic" aria-hidden="true"><use href="#i-info"/></svg><div><p><strong>¿Por qué va al final?</strong> El Dockerfile necesita el JAR de <code>target/</code>, que solo existe después de compilar.
+      Además, así no se construye una imagen de código que no pasó las pruebas.</p></div></div>
+  </section>
+
+  <section id="s-evidencia" aria-labelledby="t-evidencia">
+    <h2 id="t-evidencia"><span class="n" aria-hidden="true">// 06 · EVIDENCIA</span>Ejecuciones</h2>
+    <p>Se rompió una prueba a propósito para ver el ciclo completo: rojo, corrección y verde.</p>
+    <ol class="tl">
+      <li class="rojo"><span class="pt" aria-hidden="true"><svg class="ic"><use href="#i-x"/></svg></span><span class="tt">Ejecución roja</span> <span class="badge rojo"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg>rojo</span><br>La prueba esperaba «Hola Ana» (sin coma) y el código devuelve «Hola, Ana». Falla <code>mvn clean verify</code> y <code>docker build</code> ni se ejecuta.<br>
+        <a class="lk" href="https://github.com/mateo-cuascota/CI-Taller-MateoCuascota/actions/runs/48871988898" target="_blank" rel="noopener">Ver la ejecución roja<svg class="ic" aria-hidden="true"><use href="#i-ext"/></svg><span class="sr"> (se abre en otra pestaña)</span></a></li>
+      <li><span class="pt" aria-hidden="true"><svg class="ic"><use href="#i-check"/></svg></span><span class="tt">Corrección</span> <span class="badge verde"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>verde</span><br>Se arregla la expectativa a «Hola, Ana» y el pipeline vuelve a pasar.<br>
+        <a class="lk" href="https://github.com/mateo-cuascota/CI-Taller-MateoCuascota/actions/runs/48872204850" target="_blank" rel="noopener">Ver la ejecución de la corrección<svg class="ic" aria-hidden="true"><use href="#i-ext"/></svg><span class="sr"> (se abre en otra pestaña)</span></a></li>
+      <li><span class="pt" aria-hidden="true"><svg class="ic"><use href="#i-check"/></svg></span><span class="tt">Ejecución verde final</span> <span class="badge verde"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>verde</span><br>Los tres pasos pasan: build, pruebas e imagen Docker.<br>
+        <a class="lk" href="https://github.com/mateo-cuascota/CI-Taller-MateoCuascota/actions/runs/48872751275" target="_blank" rel="noopener">Ver la ejecución verde final<svg class="ic" aria-hidden="true"><use href="#i-ext"/></svg><span class="sr"> (se abre en otra pestaña)</span></a></li>
+    </ol>
+    <h3>En vivo</h3>
+    <p>Las últimas ejecuciones del workflow, leídas desde la API pública de GitHub.</p>
+    <div class="live-bar">
+      <button id="btn-runs" class="btn" type="button"><svg class="ic" id="runs-ic" aria-hidden="true"><use href="#i-refresh"/></svg><span id="btn-runs-t">Actualizar</span></button>
+      <label class="switch" for="auto"><input id="auto" type="checkbox"><span>Actualizar cada 60 s</span></label>
+    </div>
+    <div id="runs-estado" role="status" aria-live="polite"></div>
+    <ul id="runs" aria-label="Ejecuciones recientes"></ul>
   </section>
 
   <section id="s-fallos" aria-labelledby="t-fallos">
-    <h2 id="t-fallos"><span class="n" aria-hidden="true">10</span>Si algo falla</h2>
-    <div class="tw">
+    <h2 id="t-fallos"><span class="n" aria-hidden="true">// 07 · SI ALGO FALLA</span>Síntomas, causas y solución</h2>
+    <div class="tw" tabindex="0" role="region" aria-label="Tabla de problemas frecuentes (se desplaza horizontalmente)">
     <table>
+      <caption class="sr">Síntomas, causas probables y soluciones</caption>
       <thead><tr><th scope="col">Síntoma</th><th scope="col">Causa probable</th><th scope="col">Solución</th></tr></thead>
       <tbody>
         <tr><td>No aparece ninguna ejecución en Actions</td><td>El archivo no está en <code>.github/workflows/</code> o el push no fue a <code>main</code>.</td><td>Revisa la ruta exacta y la rama; vuelve a hacer push.</td></tr>
-        <tr><td>Error de sintaxis YAML</td><td>Tabuladores o sangría incorrecta.</td><td>Usa solo espacios y alinea con el ejemplo de la sección 4.</td></tr>
+        <tr><td>Error de sintaxis YAML</td><td>Tabuladores o sangría incorrecta.</td><td>Usa solo espacios y alinea con el ejemplo de la sección del <code>ci.yml</code>.</td></tr>
         <tr><td>Maven no encuentra el proyecto</td><td><code>pom.xml</code> no está en la raíz del repositorio.</td><td>Muévelo a la raíz.</td></tr>
         <tr><td>Falla <code>docker build</code></td><td>Falta el <code>Dockerfile</code> o se olvidó el punto final del comando.</td><td>Crea el archivo en la raíz y usa <code>docker build -t myapp:latest .</code></td></tr>
-        <tr><td>Fallan las pruebas</td><td>El código o la prueba tienen un error.</td><td>Abre el paso en rojo y lee el log: indica la prueba, lo esperado y lo obtenido.</td></tr>
-        <tr><td>Advertencia por versión antigua de una acción</td><td>Se usan <code>@v3</code> de checkout y setup-java.</td><td>Es normal; anótala en la entrega.</td></tr>
+        <tr><td>Fallan las pruebas</td><td>El código o la prueba tienen un error.</td><td>Abre el paso en rojo y lee el registro: indica la prueba, lo esperado y lo obtenido.</td></tr>
+        <tr><td>Advertencia por versión antigua de una acción</td><td>Se usan <code>@v3</code> de checkout y setup-java (Node.js 20 obsoleto).</td><td>No rompe el pipeline. Actualiza las versiones, como indica la nota de mantenimiento del <code>ci.yml</code>.</td></tr>
       </tbody>
     </table>
     </div>
   </section>
-
-  <footer><p>UDLA · ISWZ2202 · Mateo Cuascota</p></footer>
 </main>
-<script>
-  /* ---------- 2. API ---------- */
-  const form = document.getElementById('form'), input = document.getElementById('nombre'),
-        btn = document.getElementById('btn'), out = document.getElementById('resultado');
-  function mostrar(clase, texto) { out.className = clase; out.textContent = texto; }
-  form.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    btn.disabled = true;
-    mostrar('carga', 'Cargando…');
-    try {
-      const r = await fetch('/api/saludo?nombre=' + encodeURIComponent(input.value.trim()));
-      if (!r.ok) throw new Error('El servidor respondió ' + r.status);
-      mostrar('ok', await r.text());
-    } catch (err) {
-      mostrar('error', 'No se pudo obtener el saludo: ' + err.message);
-    } finally { btn.disabled = false; }
-  });
+<button id="to-top" class="icon-btn" type="button" aria-label="Volver arriba" tabindex="-1"><svg class="ic" aria-hidden="true"><use href="#i-arrow-up"/></svg></button>
 
-  /* ---------- 3. Pipeline ---------- */
-  const PASOS = [
-    { t: 'Push a main', s: 'disparador',
-      hace: 'Cada vez que subes un commit a la rama main, GitHub detecta el evento y arranca el workflow.',
-      yaml: 'on:\n  push:\n    branches: [ main ]',
-      falla: 'Si el archivo no está en .github/workflows/ o la rama no es main, no se crea ninguna ejecución.' },
-    { t: 'Checkout', s: 'descargar código',
-      hace: 'La máquina virtual de GitHub empieza vacía; este paso descarga tu repositorio en ella.',
-      yaml: '- name: Checkout del código\n  uses: actions/checkout@v3',
-      falla: 'Es raro que falle (problema de red o permisos). Sin código, todo lo demás se omite.' },
-    { t: 'Setup JDK 17', s: 'instalar Java',
-      hace: 'Instala Java 17 (distribución Temurin) para que Maven pueda compilar el proyecto.',
-      yaml: '- name: Setup JDK 17\n  uses: actions/setup-java@v3\n  with:\n    distribution: temurin\n    java-version: 17',
-      falla: 'Una versión o distribución mal escrita impide instalar Java; Maven no podrá ejecutarse.' },
-    { t: 'Build & Test', s: 'mvn clean verify',
-      hace: 'Compila y ejecuta las pruebas unitarias (surefire) y de integración (failsafe).',
-      yaml: '- name: Build & Test (unitarias + integración)\n  run: mvn clean verify',
-      falla: 'Es el fallo más común: una prueba en rojo o un error de compilación. Se marca la ejecución como fallida y NO se construye la imagen Docker.' },
-    { t: 'Build Docker image', s: 'myapp:latest',
-      hace: 'Construye la imagen Docker usando el JAR que dejó Maven en target/.',
-      yaml: '- name: Build Docker image\n  run: docker build -t myapp:latest .',
-      falla: 'Falla si no existe el Dockerfile, si olvidas el punto final o si el JAR no se generó.' }
-  ];
-  const flow = document.getElementById('flow'), panel = document.getElementById('panel');
+<script>
+  'use strict';
+  const NS = 'http://www.w3.org/2000/svg';
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)');
   function el(tag, props, ...kids) {
     const e = document.createElement(tag);
     Object.assign(e, props || {});
     kids.forEach(k => e.append(k));
     return e;
   }
+  function ic(name, cls) {
+    const s = document.createElementNS(NS, 'svg');
+    s.setAttribute('class', 'ic' + (cls ? ' ' + cls : ''));
+    s.setAttribute('aria-hidden', 'true');
+    const u = document.createElementNS(NS, 'use');
+    u.setAttribute('href', '#i-' + name);
+    s.append(u);
+    return s;
+  }
+  const anuncio = document.getElementById('anuncio');
+  function decir(t) { anuncio.textContent = ''; setTimeout(() => { anuncio.textContent = t; }, 30); }
+
+  /* ---------- Tema ---------- */
+  const root = document.documentElement, btnTema = document.getElementById('btn-tema'), temaIc = document.getElementById('tema-ic');
+  function aplicarTema(t, guardar) {
+    root.setAttribute('data-theme', t);
+    temaIc.setAttribute('href', t === 'dark' ? '#i-sun' : '#i-moon');
+    btnTema.setAttribute('aria-label', t === 'dark' ? 'Cambiar a tema claro' : 'Cambiar a tema oscuro');
+    if (guardar) { try { localStorage.setItem('ci-taller-tema', t); } catch (e) {} }
+  }
+  aplicarTema(root.getAttribute('data-theme') || 'light', false);
+  btnTema.addEventListener('click', () => {
+    const t = root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+    aplicarTema(t, true);
+    decir('Tema ' + (t === 'dark' ? 'oscuro' : 'claro') + ' activado');
+  });
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', e => {
+    let g = null; try { g = localStorage.getItem('ci-taller-tema'); } catch (x) {}
+    if (!g) aplicarTema(e.matches ? 'dark' : 'light', false);
+  });
+
+  /* ---------- Menú móvil y scroll-spy ---------- */
+  const menu = document.getElementById('menu'), btnMenu = document.getElementById('btn-menu'), menuIc = document.getElementById('menu-ic');
+  function menuAbierto(v) {
+    menu.classList.toggle('open', v);
+    btnMenu.setAttribute('aria-expanded', String(v));
+    btnMenu.setAttribute('aria-label', v ? 'Cerrar menú de secciones' : 'Abrir menú de secciones');
+    menuIc.setAttribute('href', v ? '#i-x' : '#i-menu');
+  }
+  btnMenu.addEventListener('click', () => menuAbierto(!menu.classList.contains('open')));
+  menu.addEventListener('click', e => { if (e.target.closest('a')) menuAbierto(false); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && menu.classList.contains('open')) { menuAbierto(false); btnMenu.focus(); } });
+  document.addEventListener('click', e => { if (menu.classList.contains('open') && !e.target.closest('.top')) menuAbierto(false); });
+
+  const links = [...menu.querySelectorAll('a')];
+  const secciones = links.map(a => document.querySelector(a.getAttribute('href')));
+  function marcar(id) { links.forEach(a => { if (a.getAttribute('href') === '#' + id) a.setAttribute('aria-current', 'true'); else a.removeAttribute('aria-current'); }); }
+  const alFinal = () => innerHeight + scrollY >= document.documentElement.scrollHeight - 4;
+  const visibles = new Map();
+  const spy = new IntersectionObserver(es => {
+    es.forEach(e => visibles.set(e.target.id, e.isIntersecting));
+    const primera = secciones.find(s => visibles.get(s.id));
+    marcar(alFinal() ? secciones[secciones.length - 1].id : primera ? primera.id : '');
+  }, { rootMargin: '-80px 0px -55% 0px', threshold: 0 });
+  secciones.forEach(s => spy.observe(s));
+
+  const toTop = document.getElementById('to-top');
+  addEventListener('scroll', () => {
+    const v = scrollY > 700;
+    toTop.classList.toggle('show', v);
+    toTop.tabIndex = v ? 0 : -1;
+    /* al llegar al final, la última sección (corta) queda marcada */
+    if (alFinal()) marcar(secciones[secciones.length - 1].id);
+  }, { passive: true });
+  toTop.addEventListener('click', () => { scrollTo({ top: 0, behavior: reduce.matches ? 'auto' : 'smooth' }); });
+
+  /* ---------- Resaltado de sintaxis simple ---------- */
+  function span(f, t, c) { const s = el('span', { textContent: t }); if (c) s.className = c; f.append(s); }
+  function valor(f, v) {
+    if (!v) return;
+    const lead = v.match(/^\s*/)[0]; if (lead) span(f, lead);
+    const r = v.slice(lead.length); if (!r) return;
+    span(f, r, /^\d+$/.test(r) ? 't-n' : 't-v');
+  }
+  const HL = {
+    yaml(line) {
+      const f = document.createDocumentFragment();
+      let m = line.match(/^(\s*)(#.*)$/);
+      if (m) { span(f, m[1]); span(f, m[2], 't-c'); return f; }
+      m = line.match(/^(\s*)(- )?([A-Za-z_][\w.-]*)(:)(.*)$/);
+      if (m) { span(f, m[1]); if (m[2]) span(f, m[2], 't-p'); span(f, m[3], 't-k'); span(f, m[4], 't-p'); valor(f, m[5]); return f; }
+      m = line.match(/^(\s*)(- )(.*)$/);
+      if (m) { span(f, m[1]); span(f, m[2], 't-p'); valor(f, m[3]); return f; }
+      span(f, line); return f;
+    },
+    docker(line) {
+      const f = document.createDocumentFragment();
+      const m = line.match(/^(\s*)([A-Z]+)(\s.*)?$/);
+      if (m) { span(f, m[1]); span(f, m[2], 't-k'); if (m[3]) span(f, m[3], 't-v'); } else span(f, line);
+      return f;
+    },
+    sh(line) {
+      const f = document.createDocumentFragment();
+      const m = line.match(/^(\s*)(\S+)(.*)$/);
+      if (m) { span(f, m[1]); span(f, m[2], 't-k'); if (m[3]) span(f, m[3], 't-v'); } else span(f, line);
+      return f;
+    }
+  };
+  function resaltar(texto, lang) {
+    const f = document.createDocumentFragment();
+    texto.split('\n').forEach((l, i, a) => { f.append((HL[lang] || HL.yaml)(l)); if (i < a.length - 1) f.append('\n'); });
+    return f;
+  }
+
+  /* ---------- Copiar ---------- */
+  async function copiar(texto) {
+    try { await navigator.clipboard.writeText(texto); return true; }
+    catch (e) {
+      const ta = el('textarea', { value: texto });
+      ta.setAttribute('readonly', ''); ta.style.cssText = 'position:fixed;left:-999px;top:0';
+      document.body.append(ta); ta.select();
+      let ok = false; try { ok = document.execCommand('copy'); } catch (x) {}
+      ta.remove(); return ok;
+    }
+  }
+  function bloque(texto, lang, etiqueta) {
+    const t = el('span', { textContent: 'Copiar' });
+    const b = el('button', { type: 'button', className: 'copy' }, ic('copy'), t);
+    b.setAttribute('aria-label', 'Copiar ' + etiqueta);
+    let tm;
+    b.addEventListener('click', async () => {
+      const ok = await copiar(texto);
+      clearTimeout(tm);
+      b.classList.toggle('done', ok);
+      b.replaceChildren(ic(ok ? 'check' : 'x'), el('span', { textContent: ok ? 'Copiado' : 'No se pudo' }));
+      decir(ok ? etiqueta + ' copiado al portapapeles' : 'No se pudo copiar');
+      tm = setTimeout(() => { b.classList.remove('done'); b.replaceChildren(ic('copy'), el('span', { textContent: 'Copiar' })); }, 2000);
+    });
+    const pre = el('pre', {}, el('code', {}, resaltar(texto, lang)));
+    pre.tabIndex = 0;
+    pre.setAttribute('aria-label', etiqueta);
+    return el('div', { className: 'code' },
+      el('div', { className: 'code-h' }, el('span', { className: 'lbl' }, ic('term'), etiqueta), b), pre);
+  }
+
+  /* fetch con tiempo máximo de 8 s */
+  function fetchT(url, opts, ms) {
+    const ac = new AbortController(), t = setTimeout(() => ac.abort(), ms || 8000);
+    return fetch(url, Object.assign({}, opts, { signal: ac.signal })).finally(() => clearTimeout(t));
+  }
+
+  /* ---------- Pipeline ---------- */
+  const PASOS = [
+    { t: 'Push a main', s: 'disparador', i: 'zap', r: 'Disparador', req: 'es el disparador: todo arranca con un push a main.',
+      hace: 'Cada vez que subes un commit a la rama main, GitHub detecta el evento y arranca el workflow.',
+      yaml: 'on:\n  push:\n    branches: [ main ]',
+      falla: 'Si el archivo no está en .github/workflows/ o la rama no es main, no se crea ninguna ejecución.' },
+    { t: 'Checkout del código', s: 'descargar código', i: 'download', r: 'Prepara el build', req: 'Prepara el requisito 1: sin código no hay build.',
+      hace: 'La máquina virtual de GitHub empieza vacía; este paso descarga tu repositorio en ella.',
+      yaml: '- name: Checkout del código\n  uses: actions/checkout@v3',
+      falla: 'Es raro que falle (problema de red o permisos). Sin código, todo lo demás se omite.' },
+    { t: 'Setup JDK 17', s: 'instalar Java', i: 'cpu', r: 'Prepara el build', req: 'Prepara el requisito 1: Maven necesita Java para compilar.',
+      hace: 'Instala Java 17 (distribución Temurin) para que Maven pueda compilar el proyecto.',
+      yaml: '- name: Setup JDK 17\n  uses: actions/setup-java@v3\n  with:\n    distribution: temurin\n    java-version: 17',
+      falla: 'Una versión o distribución mal escrita impide instalar Java; Maven no podrá ejecutarse.' },
+    { t: 'Build & Test', s: 'unitarias + integración', i: 'flask', r: 'Requisitos 1 y 2', req: 'Cumple los requisitos 1 y 2: build con Maven y pruebas unitarias e integración.',
+      hace: 'Ejecuta mvn clean verify: compila y corre las pruebas unitarias (surefire) y de integración (failsafe).',
+      yaml: '- name: Build & Test (unitarias + integración)\n  run: mvn clean verify',
+      falla: 'Es el fallo más común: una prueba en rojo o un error de compilación. Se marca la ejecución como fallida y NO se construye la imagen Docker.' },
+    { t: 'Build Docker image', s: 'myapp:latest', i: 'box', r: 'Requisito 3', req: 'Cumple el requisito 3: imagen Docker lista para deploy.',
+      hace: 'Construye la imagen Docker usando el JAR que dejó Maven en target/.',
+      yaml: '- name: Build Docker image\n  run: docker build -t myapp:latest .',
+      falla: 'Falla si no existe el Dockerfile, si olvidas el punto final o si el JAR no se generó.' }
+  ];
+  const ESTADOS = {
+    idle: ['', null], pend: ['Pendiente', 'clock'], run: ['Ejecutando…', 'loader'], ok: ['Éxito', 'check'], fail: ['Falló', 'x'], skip: ['Omitido', 'minus']
+  };
+  const flow = document.getElementById('flow'), panel = document.getElementById('panel'), simEstado = document.getElementById('sim-estado');
+  const nodos = [];
   function elegir(i) {
-    flow.querySelectorAll('button').forEach((b, j) => b.setAttribute('aria-pressed', String(i === j)));
+    nodos.forEach((n, j) => n.btn.setAttribute('aria-pressed', String(i === j)));
     const p = PASOS[i];
     panel.replaceChildren(
       el('h3', { textContent: 'Paso ' + (i + 1) + ': ' + p.t }),
+      el('p', { className: 'consigna', textContent: 'Consigna: ' + p.req }),
       el('p', {}, el('strong', { textContent: 'Qué hace: ' }), p.hace),
-      el('p', { textContent: 'YAML correspondiente:' }),
-      el('pre', {}, el('code', { textContent: p.yaml })),
-      el('p', { className: 'fail' }, el('strong', { textContent: 'Si falla: ' }), p.falla +
-        (i < 4 ? ' Los pasos siguientes no se ejecutan.' : ''))
+      bloque(p.yaml, 'yaml', 'YAML del paso ' + (i + 1)),
+      el('p', { className: 'fail' }, ic('alert'), el('span', {}, el('strong', { textContent: 'Si falla: ' }),
+        p.falla + (i < 4 ? ' Los pasos siguientes no se ejecutan.' : '')))
     );
   }
+  function estadoNodo(i, st) {
+    const n = nodos[i];
+    n.li.dataset.state = st;
+    const [txt, icono] = ESTADOS[st];
+    n.est.replaceChildren(...(icono ? [ic(icono, st === 'run' ? 'spin' : '')] : []), txt);
+    n.ico.replaceChildren(ic(st === 'idle' || st === 'pend' ? PASOS[i].i : st === 'run' ? PASOS[i].i : icono));
+  }
   PASOS.forEach((p, i) => {
-    const b = el('button', { type: 'button' },
-      el('span', { className: 'num', textContent: String(i + 1) }), p.t, el('small', { textContent: p.s }));
+    const ico = el('span', { className: 'ico' });
+    ico.setAttribute('aria-hidden', 'true');
+    const est = el('span', { className: 'est' });
+    const b = el('button', { type: 'button' }, ico,
+      el('span', { className: 't', textContent: (i + 1) + '. ' + p.t }), el('span', { className: 's', textContent: p.s }), el('span', { className: 'rq', textContent: p.r }), est);
     b.setAttribute('aria-pressed', 'false');
     b.addEventListener('click', () => elegir(i));
     b.addEventListener('focus', () => elegir(i));
-    flow.append(el('li', {}, b));
+    b.addEventListener('keydown', e => {
+      const k = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+      let d = null;
+      if (k) d = (i + k + PASOS.length) % PASOS.length;
+      else if (e.key === 'Home') d = 0; else if (e.key === 'End') d = PASOS.length - 1;
+      if (d !== null) { e.preventDefault(); nodos[d].btn.focus(); }
+    });
+    const li = el('li', {}, b);
+    if (i < PASOS.length - 1) { const l = el('span', { className: 'link' }); l.setAttribute('aria-hidden', 'true'); li.append(l); }
+    flow.append(li);
+    nodos.push({ li, btn: b, ico, est });
+    estadoNodo(i, 'idle');
   });
   elegir(0);
 
-  /* ---------- 4. YAML anotado ---------- */
+  let simTok = 0;
+  const pausa = ms => new Promise(r => setTimeout(r, reduce.matches ? Math.min(ms, 350) : ms));
+  const simBtns = [document.getElementById('sim-ok'), document.getElementById('sim-fail')];
+  function mensajeSim(cls, txt, voz) {
+    simEstado.className = cls; simEstado.replaceChildren(...(cls === 'ok' ? [ic('check')] : cls === 'fail' ? [ic('x')] : []), txt);
+  }
+  function reiniciar() {
+    simTok++;
+    nodos.forEach((n, i) => { estadoNodo(i, 'idle'); delete n.li.dataset.link; });
+    simBtns.forEach(b => { b.disabled = false; });
+    mensajeSim('', '');
+  }
+  async function simular(fallo) {
+    reiniciar();
+    const tok = simTok;
+    simBtns.forEach(b => { b.disabled = true; });
+    nodos.forEach((n, i) => estadoNodo(i, 'pend'));
+    mensajeSim('', fallo ? 'Simulando un push con una prueba rota…' : 'Simulando un push a main…');
+    for (let i = 0; i < PASOS.length; i++) {
+      if (tok !== simTok) return;
+      estadoNodo(i, 'run'); elegir(i);
+      mensajeSim('', 'Paso ' + (i + 1) + ' de 5: ' + PASOS[i].t + ' en ejecución…');
+      await pausa(1000);
+      if (tok !== simTok) return;
+      if (fallo && i === 3) {
+        estadoNodo(i, 'fail');
+        for (let j = i + 1; j < PASOS.length; j++) estadoNodo(j, 'skip');
+        mensajeSim('fail', 'Falló el paso 4 (Build & Test). El paso 5 se omitió: no se construyó la imagen Docker.');
+        simBtns.forEach(b => { b.disabled = false; });
+        return;
+      }
+      estadoNodo(i, 'ok');
+      nodos[i].li.dataset.link = 'on';
+    }
+    mensajeSim('ok', 'Pipeline completo: los 5 pasos terminaron en verde.');
+    simBtns.forEach(b => { b.disabled = false; });
+  }
+  simBtns[0].addEventListener('click', () => simular(false));
+  simBtns[1].addEventListener('click', () => simular(true));
+  document.getElementById('sim-reset').addEventListener('click', reiniciar);
+
+  /* ---------- YAML anotado ---------- */
   const YAML = [
-    ['name: CI Spring Boot - Cuascota', '<name> es el título que verás en la pestaña Actions.'],
+    ['name: CI Spring Boot - Cuascota', '«name» es el título que verás en la pestaña Actions.'],
     ['on:', '«on» define cuándo se activa el workflow.'],
     ['  push:', 'El evento: alguien hizo push.'],
     ['    branches: [ main ]', 'Solo si el push es a la rama main.'],
@@ -391,76 +841,148 @@
     ['        run: docker build -t myapp:latest .', 'Construye la imagen. «-t» le pone nombre; el punto indica «este directorio».']
   ];
   const yaml = document.getElementById('yaml');
-  YAML.forEach(([l, n]) => yaml.append(el('div', { className: 'yl' },
-    el('pre', {}, el('code', { textContent: l })), el('div', { className: 'note', textContent: n.replace(/^<name> /, '«name» ') }))));
+  YAML.forEach(([l, n]) => {
+    const pre = el('pre', {}, el('code', {}, HL.yaml(l)));
+    pre.tabIndex = 0; pre.setAttribute('aria-label', 'Línea: ' + l.trim());
+    yaml.append(el('div', { className: 'yl' }, pre, el('div', { className: 'note', textContent: n })));
+  });
+  document.getElementById('yaml-copy').append(bloque(YAML.map(r => r[0]).join('\n'), 'yaml', 'ci.yml completo'));
 
-  /* ---------- 8. Ejecuciones en vivo ---------- */
+  /* ---------- Comandos ---------- */
+  document.getElementById('cmd-mvn').append(bloque('mvn clean verify', 'sh', 'comando de Maven'));
+  document.getElementById('cmd-docker').append(
+    bloque('FROM eclipse-temurin:17-jre\nWORKDIR /app\nCOPY target/*.jar app.jar\nEXPOSE 8080\nENTRYPOINT ["java", "-jar", "app.jar"]', 'docker', 'Dockerfile completo'),
+    bloque('docker build -t myapp:latest .', 'sh', 'comando de Docker'));
+
+  /* ---------- Ejecuciones en vivo ---------- */
   const REPO = 'mateo-cuascota/CI-Taller-MateoCuascota';
   const runsUl = document.getElementById('runs'), runsEstado = document.getElementById('runs-estado'),
-        btnRuns = document.getElementById('btn-runs');
+        btnRuns = document.getElementById('btn-runs'), runsIc = document.getElementById('runs-ic'), btnRunsT = document.getElementById('btn-runs-t'),
+        heroBadge = document.getElementById('hero-badge'), heroBadgeT = document.getElementById('hero-badge-t');
   function estado(r) {
-    if (r.status !== 'completed') return ['amarillo', r.status === 'queued' ? 'En cola' : 'En curso'];
-    if (r.conclusion === 'success') return ['verde', 'Éxito'];
-    if (r.conclusion === 'failure') return ['rojo', 'Fallo'];
-    return ['amarillo', r.conclusion || 'Terminado'];
+    if (r.status !== 'completed') return ['amarillo', r.status === 'queued' ? 'En cola' : 'En curso', 'clock'];
+    if (r.conclusion === 'success') return ['verde', 'Éxito', 'check'];
+    if (r.conclusion === 'failure') return ['rojo', 'Fallo', 'x'];
+    return ['amarillo', r.conclusion === 'cancelled' ? 'Cancelado' : (r.conclusion || 'Terminado'), 'minus'];
   }
-  async function cargarRuns() {
-    btnRuns.disabled = true;
+  function duracion(w) {
+    if (w.status !== 'completed' || !w.run_started_at) return '—';
+    const s = Math.max(0, Math.round((new Date(w.updated_at) - new Date(w.run_started_at)) / 1000));
+    return s >= 60 ? Math.floor(s / 60) + ' min ' + (s % 60) + ' s' : s + ' s';
+  }
+  function tarjeta(w) {
+    const [c, txt, icono] = estado(w);
+    const fecha = new Date(w.created_at).toLocaleString('es-EC', { dateStyle: 'medium', timeStyle: 'short' });
+    const a = el('a', { className: 'go', href: w.html_url, target: '_blank', rel: 'noopener' },
+      'Ver ejecución #' + w.run_number, ic('ext'), el('span', { className: 'sr', textContent: ' (se abre en otra pestaña)' }));
+    const li = el('li', { className: 'run' },
+      el('div', { className: 'hd' },
+        el('span', { className: 'badge ' + c }, ic(icono), txt), el('span', { className: 'num', textContent: '#' + w.run_number })),
+      el('div', { className: 'ttl', textContent: w.display_title || w.name }),
+      el('div', { className: 'meta' },
+        el('span', {}, ic('clock'), 'Duración: ' + duracion(w)),
+        el('span', {}, ic('commit'), el('code', { textContent: (w.head_sha || '').slice(0, 7) })),
+        el('span', {}, ic('branch'), w.head_branch || 'main')),
+      el('div', { className: 'meta' }, el('span', { textContent: fecha })),
+      a);
+    li.dataset.c = c;
+    return li;
+  }
+  function esqueleto() { runsUl.replaceChildren(...[1, 2, 3].map(() => { const s = el('li', { className: 'sk' }); s.setAttribute('aria-hidden', 'true'); return s; })); }
+  /* Una sola carga compartida (lista + insignia), con caché y control del límite de la API */
+  const CK = 'ci-taller-runs-cache', LK = 'ci-taller-runs-limite';
+  function leerLS(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }
+  function guardarLS(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+  let cache = leerLS(CK);
+  if (!cache || !Array.isArray(cache.runs) || !cache.runs.length || typeof cache.t !== 'number') cache = null;
+  let limiteHasta = Number(leerLS(LK)) || 0;
+  const lk = (h, t) => el('a', { href: h, target: '_blank', rel: 'noopener', textContent: t });
+  const hhmm = ms => new Date(ms).toLocaleTimeString('es-EC', { hour: '2-digit', minute: '2-digit', hour12: false });
+  function pintar(lista) {
+    runsUl.replaceChildren(...lista.map(tarjeta));
+    const [c, txt] = estado(lista[0]);
+    heroBadge.dataset.c = c; heroBadge.href = lista[0].html_url;
+    heroBadgeT.textContent = 'Último run: ' + txt + ' · #' + lista[0].run_number;
+  }
+  function avisoLimite() {
+    const msg = 'Límite de la API de GitHub alcanzado; se reanuda a las ' + hhmm(limiteHasta) + '.';
+    if (cache) {
+      pintar(cache.runs);
+      runsEstado.replaceChildren(msg + ' Mostrando los últimos datos guardados. Míralas también en ', lk('https://github.com/' + REPO + '/actions', 'la pestaña Actions'), '.');
+    } else {
+      runsEstado.replaceChildren(msg + ' Míralas directamente en ', lk('https://github.com/' + REPO + '/actions', 'la pestaña Actions'), '.');
+      heroBadge.dataset.c = ''; heroBadgeT.textContent = 'Estado del último run no disponible';
+    }
+  }
+  function mini(w) {
+    return { status: w.status, conclusion: w.conclusion, run_number: w.run_number, html_url: w.html_url, display_title: w.display_title,
+      name: w.name, created_at: w.created_at, run_started_at: w.run_started_at, updated_at: w.updated_at, head_sha: w.head_sha, head_branch: w.head_branch };
+  }
+  let enCurso = null;
+  function cargarRuns(maxEdad) {
+    if (!enCurso) enCurso = pedirRuns(maxEdad || 0).finally(() => { enCurso = null; });
+    return enCurso;
+  }
+  async function pedirRuns(maxEdad) {
+    const ahora = Date.now();
+    if (cache && !runsUl.querySelector('.run')) pintar(cache.runs);
+    if (limiteHasta > ahora) { avisoLimite(); return; }
+    if (cache && ahora - cache.t < maxEdad) {
+      runsEstado.textContent = 'Mostrando ' + cache.runs.length + ' ejecuciones (datos guardados a las ' + new Date(cache.t).toLocaleTimeString('es-EC').replace(/\.$/, '') + ').';
+      return;
+    }
+    btnRuns.disabled = true; btnRuns.setAttribute('aria-busy', 'true');
+    runsIc.classList.add('spin'); runsIc.innerHTML = '<use href="#i-loader"></use>';
+    btnRunsT.textContent = 'Actualizando…';
     runsEstado.textContent = 'Cargando ejecuciones…';
-    runsUl.replaceChildren();
+    if (!runsUl.querySelector('.run')) esqueleto(); else runsUl.classList.add('loading');
     try {
-      const r = await fetch('https://api.github.com/repos/' + REPO + '/actions/runs?per_page=10',
-        { headers: { Accept: 'application/vnd.github+json' } });
-      if (!r.ok) throw new Error('GitHub respondió ' + r.status + (r.status === 403 ? ' (límite de la API)' : ''));
+      const r = await fetchT('https://api.github.com/repos/' + REPO + '/actions/runs?per_page=10',
+        { headers: { Accept: 'application/vnd.github+json' } }, 8000);
+      const rem = r.headers.get('X-RateLimit-Remaining'), rst = Number(r.headers.get('X-RateLimit-Reset')) * 1000;
+      const agotado = r.status === 403 || r.status === 429 || (rem !== null && Number(rem) < 5);
+      if (agotado) { limiteHasta = rst > ahora ? rst : ahora + 15 * 60000; guardarLS(LK, limiteHasta); }
+      if (!r.ok) {
+        if (agotado) { runsUl.classList.remove('loading'); avisoLimite(); return; }
+        throw new Error('GitHub respondió ' + r.status);
+      }
       const data = await r.json();
-      if (!data.workflow_runs.length) { runsEstado.textContent = 'Aún no hay ejecuciones.'; return; }
-      data.workflow_runs.forEach(w => {
-        const [c, txt] = estado(w);
-        runsUl.append(el('li', {},
-          el('strong', { textContent: w.display_title || w.name }), ' ',
-          el('span', { className: 'badge ' + c, textContent: txt }),
-          el('div', { className: 'meta', textContent: new Date(w.created_at).toLocaleString('es-EC') + ' · ' }),
-        ));
-        const a = el('a', { href: w.html_url, target: '_blank', rel: 'noopener', textContent: 'Ver ejecución #' + w.run_number });
-        runsUl.lastChild.querySelector('.meta').append(a);
-      });
-      runsEstado.textContent = 'Mostrando ' + data.workflow_runs.length + ' ejecuciones.';
+      const lista = data.workflow_runs || [];
+      if (!lista.length) { runsUl.replaceChildren(); runsEstado.textContent = 'Aún no hay ejecuciones.'; heroBadgeT.textContent = 'Aún sin ejecuciones'; return; }
+      cache = { t: Date.now(), runs: lista.map(mini) }; guardarLS(CK, cache);
+      if (agotado) { avisoLimite(); return; }
+      pintar(cache.runs);
+      runsEstado.textContent = 'Mostrando ' + lista.length + ' ejecuciones. Actualizado a las ' + new Date().toLocaleTimeString('es-EC').replace(/\.$/, '') + '.';
     } catch (err) {
-      runsEstado.replaceChildren('No se pudieron cargar las ejecuciones (' + err.message + '). Puede ser falta de conexión o el límite de la API. Míralas directamente en ',
-        el('a', { href: 'https://github.com/' + REPO + '/actions', target: '_blank', rel: 'noopener', textContent: 'la pestaña Actions' }), '.');
-    } finally { btnRuns.disabled = false; }
+      if (cache) {
+        pintar(cache.runs);
+        runsEstado.replaceChildren('No se pudo actualizar ahora (' + (err.name === 'AbortError' ? 'tiempo de espera agotado' : err.message) + '). Mostrando los últimos datos guardados. Míralas también en ',
+          lk('https://github.com/' + REPO + '/actions', 'la pestaña Actions'), '.');
+      } else {
+        runsUl.replaceChildren();
+        runsEstado.replaceChildren('No se pudieron cargar las ejecuciones (' + (err.name === 'AbortError' ? 'tiempo de espera agotado' : err.message) + '). Puede ser falta de conexión o el límite de la API. Míralas directamente en ',
+          lk('https://github.com/' + REPO + '/actions', 'la pestaña Actions'), ', o abre ',
+          lk('https://github.com/' + REPO + '/actions/runs/48872751275', 'la ejecución verde final'), ' y ',
+          lk('https://github.com/' + REPO + '/actions/runs/48871988898', 'la roja'), '.');
+        heroBadge.dataset.c = ''; heroBadgeT.textContent = 'Estado del último run no disponible';
+      }
+    } finally {
+      runsUl.classList.remove('loading');
+      btnRuns.disabled = false; btnRuns.removeAttribute('aria-busy');
+      runsIc.classList.remove('spin'); runsIc.innerHTML = '<use href="#i-refresh"></use>';
+      btnRunsT.textContent = 'Actualizar';
+    }
   }
-  btnRuns.addEventListener('click', cargarRuns);
-  cargarRuns();
-
-  /* ---------- 9. Checklist ---------- */
-  const ITEMS = [
-    ['ci.yml', 'Archivo <code>ci.yml</code> (en <code>.github/workflows/</code>)'],
-    ['verde', 'Enlace a una ejecución verde'],
-    ['roja', 'Enlace a la ejecución roja y a su corrección'],
-    ['capturas', 'Capturas de pantalla de las ejecuciones'],
-    ['explicacion', 'Explicación escrita <strong>con tus propias palabras</strong>']
-  ];
-  const KEY = 'ci-taller-checklist';
-  let guardado = {};
-  try { guardado = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) {}
-  const cl = document.getElementById('check'), ce = document.getElementById('check-estado');
-  function resumen() {
-    const n = ITEMS.filter(([k]) => guardado[k]).length;
-    ce.textContent = n + ' de ' + ITEMS.length + ' elementos listos.';
-  }
-  ITEMS.forEach(([k, html]) => {
-    const cb = el('input', { type: 'checkbox', id: 'c-' + k, checked: !!guardado[k] });
-    cb.addEventListener('change', () => {
-      guardado[k] = cb.checked;
-      try { localStorage.setItem(KEY, JSON.stringify(guardado)); } catch (e) {}
-      resumen();
-    });
-    const lab = el('label', { htmlFor: 'c-' + k }, cb);
-    const s = el('span'); s.innerHTML = html; lab.append(s);
-    cl.append(el('li', {}, lab));
+  btnRuns.addEventListener('click', () => cargarRuns(0));
+  let auto = null;
+  function pulso() { if (!document.hidden && limiteHasta <= Date.now()) cargarRuns(55000); }
+  document.getElementById('auto').addEventListener('change', e => {
+    clearInterval(auto);
+    if (e.target.checked) { auto = setInterval(pulso, 60000); decir('Actualización automática cada 60 segundos activada'); }
+    else decir('Actualización automática desactivada');
   });
-  resumen();
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && document.getElementById('auto').checked) pulso(); });
+  cargarRuns(60000);
 </script>
 </body>
 </html>
